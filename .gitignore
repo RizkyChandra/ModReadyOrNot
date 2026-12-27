@@ -1,0 +1,5 @@
+.cache/
+SoloKit-*/
+__pycache__/
+
+/dist/
