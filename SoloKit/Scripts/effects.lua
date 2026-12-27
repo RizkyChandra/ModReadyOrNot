@@ -1,12 +1,15 @@
--- Per-instance settings for the local player's equipped firearm and camera.
+-- Per-instance settings for the local player's equipment and camera.
+local Utilities = require("utilities")
 local Effects = {}
 Effects.__index = Effects
 Effects.options = {
     {id="recoil",label="Remove Recoil",key="F1"},
     {id="kick",label="Remove Knockback",key="F2"},
     {id="flash",label="No Flash Effect",key="F3"},
-    {id="rapid",label="Rapid Fire",key="F4"},
+    {id="rapid",label="Rapid Fire",key="F4",hostOnly=true},
     {id="sway",label="No Sway",key="SCROLL_LOCK"},
+    {id="ammo",label="Infinite Ammo",key="NUM_ONE",hostOnly=true},
+    {id="utilities",label="Infinite Utilities",key="NUM_TWO",hostOnly=true},
 }
 
 function Effects.new()
@@ -100,6 +103,21 @@ end
 local function tune(s,options)
     local gun=s.gun
     if not valid(gun) then return end
+    -- Infinite ammo stops consumption but cannot fire a completely empty gun.
+    -- Refill once per empty state, including when switching to an empty weapon.
+    if options.ammo then
+        if s.infinite==nil then s.infinite=gun.bInfiniteAmmo end
+        if not gun.bInfiniteAmmo then gun.bInfiniteAmmo=true end
+        local empty=not gun:HasAmmo()
+        if empty and not s.empty then
+            gun:ReplenishAmmo()
+            empty=not gun:HasAmmo()
+        end
+        s.empty=empty
+    elseif s.infinite~=nil then
+        if gun.bInfiniteAmmo then gun.bInfiniteAmmo=s.infinite end
+        s.infinite,s.empty=nil,nil
+    end
     -- The recoil pattern drives aim. Procedural rotation and translation
     -- are separate channels on the first-person weapon.
     if options.recoil or s.rotation then
@@ -184,10 +202,17 @@ local function restoreGun(self)
     end
 end
 
-function Effects:step(player)
+function Effects:step(player,now)
+    if self.utilities then
+        self.stock=self.stock or Utilities.new()
+        self.stock:step(player,now)
+    elseif self.stock then
+        self.stock:reset()
+        self.stock=nil
+    end
     if self.flash then updateFlash(self,player.PlayerPostProcessingComp)
     elseif self.visual then restoreFlash(self) end
-    if not (self.recoil or self.kick or self.rapid or self.sway) then
+    if not (self.recoil or self.kick or self.rapid or self.sway or self.ammo) then
         restoreGun(self)
         return
     end
@@ -203,6 +228,7 @@ function Effects:step(player)
 end
 
 function Effects:reset()
+    if self.stock then self.stock:reset() self.stock=nil end
     restoreGun(self)
     restoreFlash(self)
     for _,opt in ipairs(self.options) do self[opt.id]=false end

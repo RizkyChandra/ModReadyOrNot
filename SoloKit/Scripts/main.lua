@@ -20,7 +20,7 @@ local guestLocks={}
 for i,key in ipairs(shortcuts) do guestLocks[i]=hostKeys[key] end
 for i,opt in ipairs(effects.options) do
     shortcuts[effectOffset+i]=opt.key
-    if opt.id=="rapid" then guestLocks[effectOffset+i]=true end
+    if opt.hostOnly then guestLocks[effectOffset+i]=true end
 end
 
 local function log(msg) print("[SoloKit] "..msg.."\n") end
@@ -233,7 +233,7 @@ local function step()
         return
     end
     for _,id in ipairs(queue) do command(ctx,id) end
-    effects:step(ctx.player)
+    effects:step(ctx.player,ctx.now)
     local notice=not ctx.guest and movement:step(ctx)
     if notice then
         notify(ctx,notice)

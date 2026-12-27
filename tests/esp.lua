@@ -200,15 +200,18 @@ end
 local keys={"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
 local state={open=true,row=4,zoneName="Chest",vitals=true,movement={speed=1},effects=require("effects").new()}
 for _,option in ipairs(state.effects.options) do keys[#keys+1]=option.key end
-local guestUI=UI.new(keys,{[4]=true,[12]=true,[17]=true})
+local guestUI=UI.new(keys,{[4]=true,[12]=true,[17]=true,[19]=true,[20]=true})
 guestUI:update(state)
 state.row,state.esp,state.minimap=1,true,true
 guestUI:update(state)
 assert(guestUI.rows[1].value.value=="ON" and guestUI.rows[11].value.value=="ON")
-for _,i in ipairs({4,12,17}) do assert(guestUI.rows[i].value.value=="HOST ONLY") end
+for _,i in ipairs({4,12,17,19,20}) do assert(guestUI.rows[i].value.value=="HOST ONLY") end
 local hostUI=UI.new(keys)
 hostUI:update(state)
 assert(hostUI.rows[4].value.value==">" and hostUI.rows[12].value.value=="OFF")
+state.effects.utilities=true
+hostUI:update(state)
+assert(hostUI.rows[19].value.value=="OFF" and hostUI.rows[20].value.value=="ON")
 print("OK - guest menu restrictions survive selection changes and do not affect the host")
 
 local notice=UI.new()

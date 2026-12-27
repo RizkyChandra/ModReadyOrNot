@@ -22,6 +22,8 @@ local rifle=object({FireRate=.08,RefireDelay=.02,BufferFireMinRefireTime=0,
     RecoilPattern={{Pitch=1,Yaw=-.4,Roll=0}}})
 function rifle:GetAddress() return 5 end
 function rifle:IsA(key) return key=="/Script/ReadyOrNot.BaseMagazineWeapon" end
+rifle.bInfiniteAmmo=false
+function rifle:HasAmmo() return true end
 function pawn:GetEquippedWeapon() return rifle end
 local flash={EffectName={ToString=function() return "Flashbang" end},bEnabled=true,PostProcesses={}}
 pawn.PlayerPostProcessingComp=object({PostProcessEffects={flash}})
@@ -113,6 +115,23 @@ assert(not mapPlayer and not menuState.minimap and lastNotice=="Minimap off")
 press.INS()
 tick()
 print("OK - independent minimap hotkey, pause, resume and menu selection")
+press.NUM_ONE()
+tick()
+assert(rifle.bInfiniteAmmo and lastNotice=="Infinite Ammo on")
+press.INS()
+tick()
+press.RETURN()
+tick()
+assert(not rifle.bInfiniteAmmo and not menuState.effects.ammo)
+press.DOWN_ARROW()
+press.RETURN()
+tick()
+assert(menuState.effects.utilities and not rifle.bInfiniteAmmo and lastNotice=="Infinite Utilities on")
+press.NUM_TWO()
+press.INS()
+tick()
+assert(not menuState.effects.utilities and not menuState.open)
+print("OK - independent supplies shortcuts and menu selections")
 press.PAGE_UP()
 tick()
 assert(not shown)
@@ -339,18 +358,21 @@ function gs:IsA(path) return path=="/Script/ReadyOrNot.ReadyOrNotGameState" end
 local driver=object({ServerConnection=object()})
 press.F10()
 press.F4()
+press.NUM_ONE()
+press.NUM_TWO()
 tick()
-assert(count==4 and rifle.FireRate==.04)
+assert(count==4 and rifle.FireRate==.04 and rifle.bInfiniteAmmo and menuState.effects.utilities)
 press.F8()
 system.standalone,system.server=false,false
 w.AuthorityGameMode,w.GameState,w.NetDriver=nil,gs,driver
 game.now=game.now+1
 tick()
 assert(shown==pc.Pawn and count==4 and rifle.FireRate==.08 and lastNotice:find("guest"))
+assert(not rifle.bInfiniteAmmo and not menuState.effects.utilities)
 press.INS()
 tick()
 assert(menuState.open)
-for _,key in ipairs({"F8","F9","F10","F11","HOME","END","DEL","PAGE_DOWN","F4"}) do
+for _,key in ipairs({"F8","F9","F10","F11","HOME","END","DEL","PAGE_DOWN","F4","NUM_ONE","NUM_TWO"}) do
     assert(locks[key],key)
     press[key]()
     tick()
@@ -360,6 +382,7 @@ for _,key in ipairs({"F8","F9","F10","F11","HOME","END","DEL","PAGE_DOWN","F4"})
     assert(lastNotice=="Only the host can use this action",key)
 end
 assert(count==4 and weapons==3 and contraband==2 and disarms==3 and rifle.FireRate==.08)
+assert(not rifle.bInfiniteAmmo and not menuState.effects.utilities)
 assert(pc.Pawn.RunSpeed==300 and moves.MovementMode==1 and capsule.collision==3)
 for _,key in ipairs({"F1","F2","F3","SCROLL_LOCK","F5","F6","F7","PAGE_UP"}) do assert(not locks[key],key) end
 press.F1()

@@ -12,6 +12,7 @@ If you joined a public or Friends Only co-op lobby, check [guest controls](../RE
 - [Cache and evidence markers](#cache-and-evidence-markers)
 - [Recovering evidence](#recovering-evidence)
 - [Player HUD](#player-hud)
+- [Ammunition and utilities](#ammunition-and-utilities)
 - [Weapon and flashbang controls](#weapon-and-flashbang-controls)
 - [Aiming through cover](#aiming-through-cover)
 - [Movement](#movement)
@@ -107,6 +108,15 @@ The upper-left strip starts on. **HP** shows your current and maximum health, ro
 Switching weapons updates both counts. An empty magazine shows `0`. Equipment without readable magazine data shows `--`. Press **Page Up** or select **Player HUD** in the menu to hide the strip.
 
 ![The upper-left HUD shows health and ammunition in Quick Play](images/player-hud.png)
+
+## Ammunition and utilities
+
+In singleplayer or as the co-op host, press **Numpad 1** and **Numpad 2** to toggle these options independently. Both start off and affect only your officer. If your keyboard lacks a number pad, press **Insert**, select the option with the arrow keys and press **Enter**. Guests see **HOST ONLY**.
+
+- **Infinite Ammo** keeps the rounds in your equipped magazine from decreasing. It refills an empty weapon and shows **INF** under **RESERVE** on the player HUD. It also works with magazine-based shotguns, breaching shotguns, launchers and Taser cartridges. Switching weapons restores the previous weapon's setting.
+- **Infinite Utilities** replaces spent grenades, C2 charges and door wedges with items of the same type. It also keeps chemlights and pepper spray from running out. Turn it on while you still have the items you want to keep. It checks your inventory about every 0.15 seconds. A charge or wedge already placed in the world stays in place.
+
+Turning either option off resumes normal consumption. You keep the rounds and replacement items already supplied. Both options reset on death, a change of character or a map change.
 
 ## Weapon and flashbang controls
 

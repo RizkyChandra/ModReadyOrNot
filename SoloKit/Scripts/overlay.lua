@@ -52,7 +52,7 @@ local labels = {"ESP", "Aimbot", "Aim point", "Teleport all civilians", "Telepor
                 "Player HUD", "Minimap", "Noclip", "Speed boost"}
 local effectOptions=require("effects").options
 local effectOffset=#labels
-local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK"}
+local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK",NUM_ONE="NUM 1",NUM_TWO="NUM 2"}
 for i,opt in ipairs(effectOptions) do
     labels[effectOffset+i]=opt.label
 end

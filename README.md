@@ -2,17 +2,17 @@
 
 Solo Kit adds an in-game menu for finding objectives, recovering evidence, managing suspects, and adjusting movement and weapon handling. This build supports **singleplayer**, **Friends Only co-op**, and **public co-op**. [Guests](#join-a-co-op-game) have access to local controls. PvP, dedicated servers, and replays are excluded.
 
-[Download v1.2.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.2.0/SoloKit-v1.2.0.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
+[Download v1.3.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.3.0/SoloKit-v1.3.0.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
 
-**New in v1.2.0** — Press **M** for the [minimap](docs/guide.md#minimap). Guests can open the menu at the station with **Insert** even when the game has yet to report lobby visibility.
+**New in v1.3.0** — Press **Numpad 1** for Infinite Ammo or **Numpad 2** for Infinite Utilities. Solo players and co-op hosts can also toggle both options in the **Insert** menu. See the [ammunition and utilities guide](docs/guide.md#ammunition-and-utilities) for supported equipment.
 
 ![Solo Kit menu with No Sway selected in Quick Play](docs/images/weapon-effects.png)
 
 ## Installation
 
-**Upgrading from v1.1.0 or earlier?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder, including the new `minimap.lua` file. You can keep your existing UE4SS installation.
+**Upgrading from v1.2.0 or earlier?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder, including the new `utilities.lua` file. Keep your existing UE4SS installation.
 
-1. Download **SoloKit-v1.2.0.zip** from the [v1.2.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.2.0) and extract it outside the game folder.
+1. Download **SoloKit-v1.3.0.zip** from the [v1.3.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.3.0) and extract it outside the game folder.
 2. Open the directory containing `README.md`, `manage.py`, and `SoloKit`.
 3. Close the game. Choose **one** installation method below.
 
@@ -55,7 +55,7 @@ Try **F5** to see NPCs, traps, and objectives. To check for concealed weapons, p
 
 | Available to guests | Host only |
 | --- | --- |
-| Minimap, ESP, aim tracking, aim point, player HUD, Remove Recoil, Remove Knockback, No Flash Effect, and No Sway | Teleports, surrender, disarm, noclip, speed boost, and Rapid Fire |
+| Minimap, ESP, aim tracking, aim point, player HUD, Remove Recoil, Remove Knockback, No Flash Effect, and No Sway | Teleports, surrender, disarm, noclip, speed boost, Rapid Fire, Infinite Ammo, and Infinite Utilities |
 
 Each player's menu and HUD are local. The host must run Solo Kit to use the actions marked **HOST ONLY**. The guest can see only the information their game receives. A blank weapon label cannot confirm that a suspect is unarmed. The mod leaves the game's normal joining and compatibility checks in place.
 
@@ -73,6 +73,8 @@ Shortcuts work with the menu closed. If your keyboard lacks a shortcut key, sele
 | F3 | Toggle No Flash Effect |
 | F4 | Toggle Rapid Fire |
 | Scroll Lock | Toggle No Sway |
+| Numpad 1 | Toggle [Infinite Ammo](docs/guide.md#ammunition-and-utilities) for the equipped magazine weapon |
+| Numpad 2 | Toggle [Infinite Utilities](docs/guide.md#ammunition-and-utilities) for grenades, C2, wedges, chemlights, and pepper spray |
 | F5 | Toggle ESP for NPCs, health, weapon status, objectives, reports, caches, evidence, and traps |
 | F6 | Toggle aimbot. Hold the right mouse button to track a suspect and check cover |
 | F7 | Cycle the aim point through Chest, Pelvis, Left knee, and Head |
@@ -108,6 +110,7 @@ Close the game first. Keep a backup of any scripts you customized.
 | Symptom | What to check |
 | --- | --- |
 | Insert does nothing | Fully exit and restart the game after updating the scripts. Wait until you can move, then press Insert once. If nothing appears, check the path to `main.lua`, the SoloKit entry in `mods.txt`, and the log below. |
+| Infinite Ammo or Infinite Utilities shows HOST ONLY | These controls affect the local officer in singleplayer or on the co-op host. Guests cannot activate them. |
 | The guest menu stays closed at the station | Check the message in the upper left or the latest `[SoloKit] Insert` line in the log. If you still see **Friends Only unconfirmed**, the game is running older scripts. Update the guest's PC and restart the game. |
 | No HP strip or menu | Look in `ReadyOrNot/Binaries/Win64/ue4ss/UE4SS.log` for `[SoloKit] Co-op guest session ready`. Hosts should see `Public host session ready` or `Private host session ready`. Solo players should see `Singleplayer session ready`. |
 | The installer finds another loader | Follow the manual steps for an existing UE4SS installation. Keep the existing `mods.txt` and DLLs. |
