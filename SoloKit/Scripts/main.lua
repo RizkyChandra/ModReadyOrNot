@@ -13,7 +13,14 @@ local surrenderAt, attempts
 local actions = {}
 local shortcuts = {"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","DEL","PAGE_DOWN"}
 local effectOffset=#shortcuts
-for _,opt in ipairs(effects.options) do shortcuts[#shortcuts+1]=opt.key end
+-- One list controls the menu, direct shortcuts, and Enter on a selected row.
+local hostKeys={F8=true,F9=true,F10=true,F11=true,HOME=true,END=true,DEL=true,PAGE_DOWN=true}
+local guestLocks={}
+for i,key in ipairs(shortcuts) do guestLocks[i]=hostKeys[key] end
+for i,opt in ipairs(effects.options) do
+    shortcuts[effectOffset+i]=opt.key
+    if opt.id=="rapid" then guestLocks[effectOffset+i]=true end
+end
 
 local function log(msg) print("[SoloKit] "..msg.."\n") end
 local function valid(o) return o and o:IsValid() end
@@ -30,12 +37,26 @@ end
 
 -- ESessionType on ReadyOrNotGameInstance. A public host can be alone too.
 local NONE, SINGLE, FRIENDS = 0, 1, 3
+local GUEST = "Private guest"
+local pvpPath = "/Script/ReadyOrNot.ReadyOrNotGameMode_PVP"
+local pvpClass
 local function session(world,system)
     local gm,gi = world.AuthorityGameMode,world.OwningGameInstance
-    if not valid(gm) or not valid(gi) or not system:IsServer(world)
-        or system:IsDedicatedServer(world) or gi:IsPlayingReplay()
-        or gm:IsA("/Script/ReadyOrNot.ReadyOrNotGameMode_PVP") then return end
+    if not valid(gi) or system:IsDedicatedServer(world) or gi:IsPlayingReplay() then return end
     local kind = gi.SessionType
+    if not system:IsServer(world) then
+        -- Clients receive the mode class through GameState. Neither a missing
+        -- authority object nor a connection by itself proves a private match.
+        if kind~=FRIENDS or valid(gm) or system:IsStandalone(world) then return end
+        local driver,gs=world.NetDriver,world.GameState
+        if not valid(driver) or not valid(driver.ServerConnection) or not valid(gs)
+            or not gs:IsA("/Script/ReadyOrNot.ReadyOrNotGameState") or gs.bPvPMode~=false
+            or not valid(gs.GameModeClass) or gi:IsPublicMissionInProgress() then return end
+        if not valid(pvpClass) then pvpClass=StaticFindObject(pvpPath) end
+        if valid(pvpClass) and not gs.GameModeClass:IsChildOf(pvpClass) then return GUEST end
+        return
+    end
+    if not valid(gm) or gm:IsA(pvpPath) then return end
     if kind==FRIENDS then return "Private host" end
     if (kind==SINGLE or kind==NONE) and not valid(world.NetDriver)
         and system:IsStandalone(world) then return "Singleplayer" end
@@ -56,7 +77,8 @@ local function context()
     if not valid(p) or not p:IsA("/Script/ReadyOrNot.PlayerCharacter")
         or not p:IsLocallyControlled() or p:IsDeadOrUnconscious()
         or not valid(pc.PlayerCameraManager) then return end
-    return {pc=pc, player=p, world=world, mode=current, cam=pc.PlayerCameraManager, system=system, game=game,
+    return {pc=pc, player=p, world=world, mode=current, guest=current==GUEST,
+            cam=pc.PlayerCameraManager, system=system, game=game,
             math=H.GetKismetMathLibrary(), now=game:GetRealTimeSeconds(world),
             paused=game:IsGamePaused(world) or pc.bShowMouseCursor}
 end
@@ -86,7 +108,9 @@ local function command(ctx, id)
     else
         if id=="enter" then id=state.row end
         state.row = id
-        if id == 1 then
+        if ctx.guest and guestLocks[id] then
+            notify(ctx,"Only the host can use this action")
+        elseif id == 1 then
             state.esp = not state.esp
             notify(ctx,state.esp and "ESP on" or "ESP off")
         elseif id == 2 then
@@ -137,10 +161,11 @@ local function step()
     end
     if hud and not hud:alive() then hud:destroy() hud=nil end
     if not hud then
-        hud = UI.new(shortcuts)
+        hud = UI.new(shortcuts,ctx.guest and guestLocks or nil)
         if hud then
             hud:update(state)
-            notify(ctx,"Solo Kit   /   Press INS to open the menu")
+            notify(ctx,ctx.guest and "Private guest   /   Press INS for Solo Kit"
+                or "Solo Kit   /   Press INS to open the menu")
         end
     end
     local queue = actions
@@ -152,13 +177,13 @@ local function step()
     end
     for _,id in ipairs(queue) do command(ctx,id) end
     effects:step(ctx.player)
-    local notice=movement:step(ctx)
+    local notice=not ctx.guest and movement:step(ctx)
     if notice then
         notify(ctx,notice)
         if hud then hud:update(state) end
     end
     if hud then hud:vitals(state.vitals and ctx.player or nil,ctx.now) end
-    if surrenderAt and ctx.now>=surrenderAt then surrender(ctx) end
+    if not ctx.guest and surrenderAt and ctx.now>=surrenderAt then surrender(ctx) end
     if hud and hideAt and ctx.now>=hideAt then hud:notify(nil) hideAt=nil end
     local aim = state.aim and not ctx.player.bAimLocked
         and ctx.pc:IsInputKeyDown({KeyName=FName("RightMouseButton")})
@@ -193,4 +218,4 @@ LoopInGameThreadAfterFrames(1,function()
         pcall(reset)
     end
 end)
-log("Loaded. Press INS in singleplayer or as a private host.")
+log("Loaded. Press INS in singleplayer or Friends Only co-op.")

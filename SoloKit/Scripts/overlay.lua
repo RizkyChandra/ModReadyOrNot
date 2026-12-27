@@ -56,7 +56,7 @@ for i,opt in ipairs(effectOptions) do
     labels[effectOffset+i]=opt.label
 end
 local breaks={[4]=true,[8]=true,[10]=true,[effectOffset+1]=true}
-local function panel(layer,shortcuts)
+local function panel(layer,shortcuts,guestLocks)
     local menu = widget(layer,"CanvasPanel")
     local rowHeight=39
     local height=144+rowHeight*#labels+4*18
@@ -68,6 +68,7 @@ local function panel(layer,shortcuts)
     rect(menu,24,26,6,27,mint)
     rect(menu,34,26,6,27,mint)
     text(menu,"SOLO KIT",54,39,22,white)
+    if guestLocks then text(menu,"GUEST",205,39,13,mint) end
     text(menu,"INS   CLOSE",434,39,13,muted,1)
     rect(menu,24,74,412,1,line)
     local rows,y = {},103
@@ -79,9 +80,10 @@ local function panel(layer,shortcuts)
         local bg = rect(menu,12,y-18,436,36,active)
         local bar = rect(menu,12,y-18,4,36,mint)
         local key = text(menu,keyNames[shortcuts[i]] or shortcuts[i],28,y,14,mint)
-        text(menu,label,97,y,17,white)
-        local value = text(menu,"",430,y,15,muted,1)
-        rows[i]={bg=bg,bar=bar,key=key,value=value}
+        local locked = guestLocks and guestLocks[i]
+        text(menu,label,97,y,17,locked and muted or white)
+        local value = text(menu,locked and "HOST ONLY" or "",430,y,locked and 12 or 15,locked and sand or muted,1)
+        rows[i]={bg=bg,bar=bar,key=key,value=value,locked=locked}
         y=y+rowHeight
     end
     rect(menu,24,height-55,412,1,line)
@@ -90,7 +92,7 @@ local function panel(layer,shortcuts)
     return menu,rows
 end
 
-function UI.new(shortcuts)
+function UI.new(shortcuts,guestLocks)
     for _,o in ipairs(FindAllOf("W_PermanentOverlay_C") or {}) do
         if valid(o) and o:IsInViewport() and valid(o.WidgetTree) then
             local root = o.WidgetTree.RootWidget
@@ -98,7 +100,7 @@ function UI.new(shortcuts)
                 local layer = widget(root,"CanvasPanel")
                 place(root,layer,0,0,1920,1080,2500)
                 local hud = setmetatable({layer=layer,owner=o,markers={},objectives={},placed={},layout=umg("Default__WidgetLayoutLibrary")},UI)
-                hud.menu,hud.rows = panel(layer,shortcuts)
+                hud.menu,hud.rows = panel(layer,shortcuts,guestLocks)
                 hud.toast = widget(layer,"CanvasPanel")
                 place(layer,hud.toast,46,90,460,54,11)
                 hud.toast:SetRenderTransformPivot({X=0,Y=0})
@@ -137,8 +139,10 @@ function UI:update(state)
         r.bg:SetVisibility(selected and 3 or 1)
         r.bar:SetVisibility(selected and 3 or 1)
         tint(r.key, selected and mint or muted)
-        r.value:SetText(FText(values[i] or ">"))
-        tint(r.value, (values[i] and values[i]~="OFF") and mint or muted)
+        if not r.locked then
+            r.value:SetText(FText(values[i] or ">"))
+            tint(r.value, (values[i] and values[i]~="OFF") and mint or muted)
+        end
     end
 end
 

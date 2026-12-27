@@ -88,7 +88,11 @@ local function check(status,weapon,civilian)
     assert(drawn.status==status and drawn.weapon==weapon)
 end
 check("SURRENDER","ARMED")
+ctx.guest=true
+check("SURRENDER","ARMED")
 knife.bDropping=true
+check("SURRENDER",nil)
+ctx.guest=false
 check("SURRENDER","UNARMED")
 inv.InventoryItems={pistol}
 suspect.bIsFakeSurrender=true

@@ -183,3 +183,30 @@ hud:mark(1,data,1920,1080)
 assert(m.hp.visibility==1 and m.info.value:match("%-%-$"))
 assert(m.box.visibility==3 and m.body.visibility==3)
 print("OK - player HP, magazine and reserve, NPC states, skeletons, label spacing and widget reuse")
+
+-- A guest must see the same restrictions even after menu values refresh.
+function obj:IsValid() return true end
+function obj:IsA(class) return class=="/Script/UMG.CanvasPanel" end
+function obj:IsInViewport() return true end
+obj.SetRenderScale=noop
+local root=StaticConstructObject()
+local owner=StaticConstructObject()
+owner.WidgetTree=StaticConstructObject()
+owner.WidgetTree.RootWidget=root
+function FindAllOf(class)
+    assert(class=="W_PermanentOverlay_C")
+    return {owner}
+end
+local keys={"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","DEL","PAGE_DOWN"}
+local state={open=true,row=4,zoneName="Chest",vitals=true,movement={speed=1},effects=require("effects").new()}
+for _,option in ipairs(state.effects.options) do keys[#keys+1]=option.key end
+local guestUI=UI.new(keys,{[4]=true,[11]=true,[16]=true})
+guestUI:update(state)
+state.row,state.esp=1,true
+guestUI:update(state)
+assert(guestUI.rows[1].value.value=="ON")
+for _,i in ipairs({4,11,16}) do assert(guestUI.rows[i].value.value=="HOST ONLY") end
+local hostUI=UI.new(keys)
+hostUI:update(state)
+assert(hostUI.rows[4].value.value==">" and hostUI.rows[11].value.value=="OFF")
+print("OK - guest menu restrictions survive selection changes and do not affect the host")

@@ -34,9 +34,11 @@ function ESP.health(a)
     return math.floor(math.min(1, math.max(0, hp / max)) * 100 + .5)
 end
 
-local function weaponLabel(a,group,status)
+local function weaponLabel(a,group,status,guest)
     if group~=1 or (status~="SURRENDER" and status~="FAKE SURRENDER") then return end
     local armed=items.hasWeapon(a)
+    -- An empty inventory on a guest may simply be missing host data.
+    if guest and not armed then return end
     if armed~=nil then return armed and "ARMED" or "UNARMED" end
 end
 
@@ -246,7 +248,7 @@ function ESP.draw(ctx,hud,suspects,civilians,lock)
                     local status=ESP.status(a)
                     hud:mark(count, {
                         joints=joints, head=head, group=group, locked=lock==a:GetAddress(),
-                        status=status, weapon=weaponLabel(a,group,status), hp=ESP.health(a),
+                        status=status, weapon=weaponLabel(a,group,status,ctx.guest), hp=ESP.health(a),
                         meters=math.floor(ctx.player:GetDistanceTo(a)/100+.5)
                     },width,height)
                 end

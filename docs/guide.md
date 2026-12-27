@@ -2,6 +2,8 @@
 
 [Installation and controls](../README.md) · [Troubleshooting](../README.md#troubleshooting)
 
+If a friend is hosting, check [guest controls](../README.md#join-a-friends-game) first. Actions labeled **HOST ONLY** must be run by the host.
+
 - [Mission controls](#mission-controls)
 - [Reading the overlay](#reading-the-overlay)
 - [Objective markers](#objective-markers)
@@ -33,7 +35,7 @@ Press **F5** to turn ESP on or off. It starts off.
 
 - Blue skeletons identify civilians. Red skeletons identify suspects. A surrendered suspect turns yellow. A green skeleton and **LOCK** identify the current aim target.
 - The top line reports the NPC's current state. **FEAR** reflects the game's afraid expression. **FAKE SURRENDER** appears while the game flags an active fake surrender. **SURRENDER** indicates the NPC has surrendered. The overlay prioritizes surrender over facial expressions.
-- For suspects in **SURRENDER** or **FAKE SURRENDER**, red **ARMED** means they still carry a weapon, including a concealed gun or knife. Mint **UNARMED** means their inventory contains no weapons. Dropped weapons do not count. If the inventory is incomplete and no weapon can be confirmed, the label stays hidden.
+- For suspects in **SURRENDER** or **FAKE SURRENDER**, red **ARMED** means they still carry a weapon, including a concealed gun or knife. Mint **UNARMED** means their inventory contains no weapons. Dropped weapons do not count. If the inventory is incomplete and no weapon can be confirmed, the label stays hidden. Guests only see positive **ARMED** readings because the host may omit inventory data.
 - The bottom line shows distance in meters and percentage of maximum HP. The vertical bar fills from the bottom and changes from green to amber at 55% and red at 25%. A missing health reading appears as `--`.
 - Skeletons sample 18 joints on the head, spine, arms, and legs every game frame. More NPCs in view can lower the frame rate. Missing joints can leave gaps. Labels shift when NPCs stand close together. A line connects each label to its NPC.
 

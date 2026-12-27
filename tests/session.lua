@@ -8,6 +8,7 @@ end
 local gm,gi=object(),object({SessionType=1})
 function gm:IsA(name) return self.pvp and name=="/Script/ReadyOrNot.ReadyOrNotGameMode_PVP" end
 function gi:IsPlayingReplay() return self.replay end
+function gi:IsPublicMissionInProgress() return self.public end
 local w = object({AuthorityGameMode=gm, OwningGameInstance=gi, id=1})
 function w:GetAddress() return self.id end
 local viewport = object({World=w})
@@ -49,7 +50,7 @@ function game:IsGamePaused() return self.paused end
 
 local count,created,removed=0,0,0
 local draws,lastNotice=0
-local hint,shown
+local hint,shown,locks,menuState
 function FName(s) return s end
 function pc:IsInputKeyDown(key) return key.KeyName=="RightMouseButton" and self.held end
 local weapons,contraband,disarms=0,0,0
@@ -77,9 +78,11 @@ package.loaded.targets={
     gather=function() count=count+1 return 1,1 end,
 }
 local function noop() end
-package.loaded.overlay={new=function()
+package.loaded.overlay={new=function(shortcuts,guestLocks)
     created=created+1
-    return {update=noop, aimHint=function(_,v) hint=v end, notify=function(_,msg) lastNotice=msg end, hideAfter=noop, alive=function() return true end,
+    locks={}
+    for i,key in ipairs(shortcuts) do locks[key]=guestLocks and guestLocks[i] end
+    return {update=function(_,state) menuState=state end, aimHint=function(_,v) hint=v end, notify=function(_,msg) lastNotice=msg end, hideAfter=noop, alive=function() return true end,
             vitals=function(_,p) shown=p end,
             destroy=function() removed=removed+1 shown=nil hint=nil end}
 end}
@@ -253,7 +256,7 @@ for _,kind in ipairs({2,0,1,4}) do
 end
 assert(created==4 and count==3 and draws==145 and contraband==2)
 
--- Even a Friends Only session needs local, non-replay host authority.
+-- A half-initialized connection cannot claim either role.
 gi.SessionType=3
 local function rejected(target,key,value)
     local original=target[key]
@@ -301,4 +304,93 @@ press.DEL()
 pc.Pawn=setmetatable({id=2,RunSpeed=300},{__index=pawn})
 tick()
 assert(created==8 and pawn.RunSpeed==320 and pc.Pawn.RunSpeed==300 and capsule.collision==3)
-print("OK - private host, public and client exclusions, player HUD, pause, travel and death")
+print("OK - private host, public exclusions, player HUD, pause, travel and death")
+
+-- Move from hosting to visiting a friend. Discard previous inputs and retries.
+local pvp=object()
+function StaticFindObject(path)
+    assert(path=="/Script/ReadyOrNot.ReadyOrNotGameMode_PVP")
+    return pvp
+end
+local class=object()
+function class:IsChildOf(base) assert(base==pvp) return self.pvp end
+local gs=object({GameModeClass=class,bPvPMode=false})
+function gs:IsA(path) return path=="/Script/ReadyOrNot.ReadyOrNotGameState" end
+local driver=object({ServerConnection=object()})
+press.F10()
+press.F4()
+tick()
+assert(count==4 and rifle.FireRate==.04)
+press.F8()
+system.standalone,system.server=false,false
+w.AuthorityGameMode,w.GameState,w.NetDriver=nil,gs,driver
+game.now=game.now+1
+tick()
+assert(shown==pc.Pawn and count==4 and rifle.FireRate==.08 and lastNotice:find("Private guest"))
+press.INS()
+tick()
+assert(menuState.open)
+for _,key in ipairs({"F8","F9","F10","F11","HOME","END","DEL","PAGE_DOWN","F4"}) do
+    assert(locks[key],key)
+    press[key]()
+    tick()
+    assert(lastNotice=="Only the host can use this action",key)
+    press.RETURN()
+    tick()
+    assert(lastNotice=="Only the host can use this action",key)
+end
+assert(count==4 and weapons==3 and contraband==2 and disarms==3 and rifle.FireRate==.08)
+assert(pc.Pawn.RunSpeed==300 and moves.MovementMode==1 and capsule.collision==3)
+for _,key in ipairs({"F1","F2","F3","SCROLL_LOCK","F5","F6","F7","PAGE_UP"}) do assert(not locks[key],key) end
+press.F1()
+press.F2()
+press.F3()
+press.SCROLL_LOCK()
+press.F7()
+if not menuState.esp then press.F5() end
+if not menuState.aim then press.F6() end
+local prev=draws
+tick()
+assert(draws==prev+1 and hint and menuState.zoneName=="Head")
+assert(rifle.RecoilFireStrength==0 and rifle.RecoilAngleStrength==0 and not flash.bEnabled and menuState.effects.sway)
+press.PAGE_UP()
+tick()
+assert(not shown)
+press.PAGE_UP()
+tick()
+assert(shown==pc.Pawn)
+press.F1()
+gi.SessionType=2
+tick()
+assert(not shown and not hint and rifle.RecoilFireStrength==6 and rifle.RecoilAngleStrength==.08 and flash.bEnabled)
+for _,kind in ipairs({0,1,2,4}) do gi.SessionType=kind tick() assert(not shown) end
+gi.SessionType=3
+local function blocked(obj,key,value)
+    local old=obj[key]
+    obj[key]=value
+    tick()
+    assert(not shown,key)
+    obj[key]=old
+end
+blocked(gi,"public",true)
+blocked(gi,"replay",true)
+blocked(w,"GameState",nil)
+blocked(w,"NetDriver",nil)
+blocked(driver,"ServerConnection",nil)
+blocked(gs,"GameModeClass",nil)
+blocked(gs,"bPvPMode",true)
+blocked(class,"pvp",true)
+blocked(system,"dedicated",true)
+blocked(pc,"remote",true)
+blocked(pc,"bIsReplaySpectator",true)
+tick()
+assert(shown==pc.Pawn and locks.F10)
+press.F10()
+system.server,w.AuthorityGameMode=true,gm
+driver.ServerConnection=nil
+tick()
+assert(not locks.F10 and count==4)
+press.F10()
+tick()
+assert(count==5)
+print("OK - private guests, host-only commands, visibility changes, reconnect and return to hosting")

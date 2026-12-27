@@ -15,7 +15,7 @@ For an in-game check, follow the [installation guide](../README.md#installation)
 From a tagged checkout, run the following commands in the repository root. Set `tag` to the release you want to package.
 
 ```sh
-tag=v1.0.0
+tag=v1.1.0
 base="SoloKit-$tag"
 mkdir -p dist
 git archive --format=zip --prefix="$base/" -o "dist/$base.zip" "$tag" README.md manage.py SoloKit docs
