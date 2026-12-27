@@ -1,7 +1,7 @@
 package.path="SoloKit/Scripts/?.lua;"..package.path
 package.loaded.UEHelpers={}
 local goals={}
-package.loaded.objectives={list=function() return goals end}
+require("objectives").list=function() return goals end
 local esp=require("esp")
 function FName(s) return s end
 local mesh={enabled=false,rate=1,VisibilityBasedAnimTickOption=2,bEnableUpdateRateOptimizations=true}

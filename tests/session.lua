@@ -10,6 +10,8 @@ function gm:IsA(name) return self.pvp and name=="/Script/ReadyOrNot.ReadyOrNotGa
 function gi:IsPlayingReplay() return self.replay end
 function gi:IsPublicMissionInProgress() return self.public end
 local w = object({AuthorityGameMode=gm, OwningGameInstance=gi, id=1})
+local level="RoN_Gas_BarricadedSuspects_Core"
+function w:GetFName() return {ToString=function() return level end} end
 function w:GetAddress() return self.id end
 local viewport = object({World=w})
 local pawn = object({id=1,RunSpeed=320})
@@ -50,7 +52,7 @@ function game:IsGamePaused() return self.paused end
 
 local count,created,removed=0,0,0
 local draws,lastNotice=0
-local hint,shown,locks,menuState
+local hint,shown,locks,menuState,mapPlayer
 function FName(s) return s end
 function pc:IsInputKeyDown(key) return key.KeyName=="RightMouseButton" and self.held end
 local weapons,contraband,disarms=0,0,0
@@ -81,10 +83,11 @@ local function noop() end
 package.loaded.overlay={new=function(shortcuts,guestLocks)
     created=created+1
     locks={}
-    for i,key in ipairs(shortcuts) do locks[key]=guestLocks and guestLocks[i] end
+    for i,key in ipairs(shortcuts or {}) do locks[key]=guestLocks and guestLocks[i] end
     return {update=function(_,state) menuState=state end, aimHint=function(_,v) hint=v end, notify=function(_,msg) lastNotice=msg end, hideAfter=noop, alive=function() return true end,
             vitals=function(_,p) shown=p end,
-            destroy=function() removed=removed+1 shown=nil hint=nil end}
+            minimap=function(_,ctx) mapPlayer=ctx and ctx.player end,
+            destroy=function() removed=removed+1 shown=nil hint=nil mapPlayer=nil end}
 end}
 local tick, press = nil,{}
 Key=setmetatable({},{__index=function(_,k) return k end})
@@ -93,6 +96,23 @@ function LoopInGameThreadAfterFrames(n,fn) assert(n==1) tick=fn end
 dofile("SoloKit/Scripts/main.lua")
 tick()
 assert(shown==pawn and draws==0)
+assert(not mapPlayer)
+press.M()
+tick()
+assert(mapPlayer==pawn and draws==0 and lastNotice=="Minimap on")
+game.paused=true
+tick()
+assert(not mapPlayer)
+game.paused=false
+press.INS()
+tick()
+assert(mapPlayer==pawn and menuState.minimap and menuState.open)
+press.RETURN()
+tick()
+assert(not mapPlayer and not menuState.minimap and lastNotice=="Minimap off")
+press.INS()
+tick()
+print("OK - independent minimap hotkey, pause, resume and menu selection")
 press.PAGE_UP()
 tick()
 assert(not shown)
@@ -157,7 +177,7 @@ tick()
 assert(weapons==2 and contraband==2)
 press.INS()
 tick()
--- Reject a queued command if the world gains a driver without a private session.
+-- Reject a queued command if the world gains a driver during solo play.
 press.F8()
 press.HOME()
 press.END()
@@ -234,13 +254,13 @@ tick()
 assert(created==4 and draws==145 and hint and count==3 and weapons==3)
 assert(moves.MovementMode==0 and capsule.collision==0 and pawn.RunSpeed==640)
 
--- Public visibility cancels queued actions, aim, overlays and a pending retry.
+-- Losing the host session cancels queued actions, overlays and a pending retry.
 press.F8()
 press.F11()
 press.END()
 press.PAGE_DOWN()
 press.DEL()
-gi.SessionType=2
+gi.SessionType=0
 game.now=game.now+1
 tick()
 assert(removed==4 and not shown and not hint and disarms==3)
@@ -248,7 +268,7 @@ assert(rifle.RecoilPattern[1].Pitch==1 and rifle.RecoilFireStrength==6)
 assert(rifle.FireRate==.08 and flash.bEnabled)
 assert(moves.MovementMode==1 and capsule.collision==3 and pawn.RunSpeed==320)
 w.NetDriver.ClientConnections={}
-for _,kind in ipairs({2,0,1,4}) do
+for _,kind in ipairs({0,1,4}) do
     gi.SessionType=kind
     tick()
     press.F9()
@@ -290,7 +310,7 @@ w.NetDriver=nil
 gi.SessionType=1
 tick()
 assert(created==6 and count==3)
-gi.SessionType=2
+gi.SessionType=4
 tick()
 assert(not shown and removed==6)
 gi.SessionType=3
@@ -304,7 +324,7 @@ press.DEL()
 pc.Pawn=setmetatable({id=2,RunSpeed=300},{__index=pawn})
 tick()
 assert(created==8 and pawn.RunSpeed==320 and pc.Pawn.RunSpeed==300 and capsule.collision==3)
-print("OK - private host, public exclusions, player HUD, pause, travel and death")
+print("OK - private host, incomplete connections, player HUD, pause, travel and death")
 
 -- Move from hosting to visiting a friend. Discard previous inputs and retries.
 local pvp=object()
@@ -326,7 +346,7 @@ system.standalone,system.server=false,false
 w.AuthorityGameMode,w.GameState,w.NetDriver=nil,gs,driver
 game.now=game.now+1
 tick()
-assert(shown==pc.Pawn and count==4 and rifle.FireRate==.08 and lastNotice:find("Private guest"))
+assert(shown==pc.Pawn and count==4 and rifle.FireRate==.08 and lastNotice:find("guest"))
 press.INS()
 tick()
 assert(menuState.open)
@@ -359,12 +379,24 @@ assert(not shown)
 press.PAGE_UP()
 tick()
 assert(shown==pc.Pawn)
+-- A guest can receive Type 0 before or instead of the lobby visibility.
+gi.public=true
+for _,kind in ipairs({0,2,3}) do
+    gi.SessionType=kind
+    press.F9()
+    tick()
+    assert(shown==pc.Pawn and menuState.open and locks.F9,"Guest access for type "..kind)
+    assert(lastNotice=="Only the host can use this action" and count==4)
+end
+gi.public=false
 press.F1()
-gi.SessionType=2
+gi.SessionType=1
 tick()
 assert(not shown and not hint and rifle.RecoilFireStrength==6 and rifle.RecoilAngleStrength==.08 and flash.bEnabled)
-for _,kind in ipairs({0,1,2,4}) do gi.SessionType=kind tick() assert(not shown) end
-gi.SessionType=3
+gi.SessionType=4
+tick()
+assert(not shown)
+gi.SessionType=2
 local function blocked(obj,key,value)
     local old=obj[key]
     obj[key]=value
@@ -372,7 +404,6 @@ local function blocked(obj,key,value)
     assert(not shown,key)
     obj[key]=old
 end
-blocked(gi,"public",true)
 blocked(gi,"replay",true)
 blocked(w,"GameState",nil)
 blocked(w,"NetDriver",nil)
@@ -384,13 +415,99 @@ blocked(system,"dedicated",true)
 blocked(pc,"remote",true)
 blocked(pc,"bIsReplaySpectator",true)
 tick()
-assert(shown==pc.Pawn and locks.F10)
+assert(shown==pc.Pawn and locks.F10 and not menuState.open)
+press.INS()
+tick()
+assert(menuState.open,"Insert should open the public guest menu after reconnecting")
 press.F10()
 system.server,w.AuthorityGameMode=true,gm
 driver.ServerConnection=nil
 tick()
-assert(not locks.F10 and count==4)
+assert(shown==pc.Pawn and not locks.F10 and count==4)
 press.F10()
 tick()
 assert(count==5)
-print("OK - private guests, host-only commands, visibility changes, reconnect and return to hosting")
+print("OK - public and private guests, host-only commands, reconnect and public hosting")
+
+-- The station can be playable before the guest receives the mission class.
+level="RoN_Station_Core"
+gi.SessionType=0
+system.server=false
+w.AuthorityGameMode=nil
+driver.ServerConnection=object()
+gs.GameModeClass=nil
+tick()
+press.INS()
+tick()
+assert(shown==pc.Pawn and menuState.open and locks.F9,"Insert must open the guest menu at the station")
+press.M()
+tick()
+assert(not locks.M and mapPlayer==pc.Pawn)
+press.M()
+tick()
+assert(not mapPlayer)
+press.F9()
+tick()
+assert(lastNotice=="Only the host can use this action")
+press.INS()
+tick()
+assert(not menuState.open)
+pc.bShowMouseCursor=true
+press.INS()
+press.F1()
+tick()
+assert(menuState.open and rifle.RecoilAngleStrength==.08,"Insert works while gameplay controls are paused")
+pc.bShowMouseCursor=false
+level="RoN_Gas_BarricadedSuspects_Core"
+tick()
+assert(not shown,"Missing game mode in a mission must keep gameplay disabled")
+for _,name in ipairs({"RoN_DLC01_Station_MultiplayerLobby","RoN_Station_DLC02_MPLobby",
+                      "RoN_Station_DLC04_LobbyGameMode","RoN_Station_DLC05_Core"}) do
+    level=name
+    tick()
+    assert(shown==pc.Pawn,name)
+end
+gi.SessionType=2
+tick()
+assert(shown==pc.Pawn and locks.F9)
+gs.bPvPMode=true
+tick()
+assert(not shown)
+gs.bPvPMode=false
+gs.GameModeClass=class
+class.pvp=true
+tick()
+assert(not shown)
+class.pvp=false
+print("OK - Type 0 and public guest station Insert, cursor, DLC, missing mission class and PvP exclusions")
+gi.SessionType=0
+driver.ServerConnection=nil
+tick()
+local clock,now=os.clock,0
+os.clock=function() return now end
+local before=removed
+press.INS()
+press.F1()
+tick()
+assert(not shown and not menuState.open and lastNotice:find("host connection"))
+assert(rifle.RecoilAngleStrength==.08)
+now=3
+tick()
+assert(removed==before)
+now=5
+tick()
+assert(removed==before+1,"An inactive session message should expire without a player")
+os.clock=clock
+driver.ServerConnection=object()
+local oldPawn=pc.Pawn
+pc.Pawn=nil
+press.INS()
+tick()
+assert(not shown and lastNotice:find("your officer"))
+pc.Pawn=oldPawn
+tick()
+assert(shown==oldPawn and not menuState.open,"Do not carry a status request into gameplay")
+press.INS()
+tick()
+assert(menuState.open)
+print("OK - Insert displays an inactive reason without activating controls or carrying over input")

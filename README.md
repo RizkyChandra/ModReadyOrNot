@@ -1,16 +1,18 @@
 # Solo Kit for Ready or Not
 
-Solo Kit adds an in-game menu for finding objectives, recovering evidence, managing suspects, and adjusting movement and weapon handling. It runs in **singleplayer** and in **Friends Only co-op**. [Guests](#join-a-friends-game) have access to local controls. Public lobbies, dedicated servers, PvP, and replays are excluded.
+Solo Kit adds an in-game menu for finding objectives, recovering evidence, managing suspects, and adjusting movement and weapon handling. This build supports **singleplayer**, **Friends Only co-op**, and **public co-op**. [Guests](#join-a-co-op-game) have access to local controls. PvP, dedicated servers, and replays are excluded.
 
-[Download v1.1.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.1.0/SoloKit-v1.1.0.zip) · [Installation](#installation) · [Join a friend's game](#join-a-friends-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
+[Download v1.2.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.2.0/SoloKit-v1.2.0.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
+
+**New in v1.2.0** — Press **M** for the [minimap](docs/guide.md#minimap). Guests can open the menu at the station with **Insert** even when the game has yet to report lobby visibility.
 
 ![Solo Kit menu with No Sway selected in Quick Play](docs/images/weapon-effects.png)
 
 ## Installation
 
-**Upgrading from v1.0.0?** Follow the [update steps](#update-disable-or-remove) on the guest's PC. You can keep your existing UE4SS installation.
+**Upgrading from v1.1.0 or earlier?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder, including the new `minimap.lua` file. You can keep your existing UE4SS installation.
 
-1. Download **SoloKit-v1.1.0.zip** from the [v1.1.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.1.0) and extract it outside the game folder.
+1. Download **SoloKit-v1.2.0.zip** from the [v1.2.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.2.0) and extract it outside the game folder.
 2. Open the directory containing `README.md`, `manage.py`, and `SoloKit`.
 3. Close the game. Choose **one** installation method below.
 
@@ -44,16 +46,16 @@ Start **Singleplayer → Quick Play**. Once you control your character, look for
 
 Try **F5** to see NPCs, traps, and objectives. To check for concealed weapons, press **F10**, wait for surrender, and look for **ARMED**. Press **F11** to disarm uncuffed suspects. Use **Home** in an open area to gather dropped weapons as evidence.
 
-## Join a friend's game
+## Join a co-op game
 
 1. Install the updated scripts on your own PC and restart Ready or Not.
-2. Have your friend select **Multiplayer → Host Friends Only**. Join through their invitation.
-3. Wait until you control your officer. Press **Insert** and look for **GUEST** in the header. The menu stays inactive if the game cannot confirm a Friends Only co-op session.
+2. Join a friend's invitation or a public co-op lobby. Check that the host and squad are happy to play with mods.
+3. Once you can move your officer at the station or in a mission, press **Insert** and look for **GUEST** in the header. The same guest controls apply even when the game hasn't reported lobby visibility.
 4. To steady your aim, press **Scroll Lock** or select **No Sway** and press **Enter**. Press the same key again to restore normal idle motion.
 
 | Available to guests | Host only |
 | --- | --- |
-| ESP, aim tracking, aim point, player HUD, Remove Recoil, Remove Knockback, No Flash Effect, and No Sway | Teleports, surrender, disarm, noclip, speed boost, and Rapid Fire |
+| Minimap, ESP, aim tracking, aim point, player HUD, Remove Recoil, Remove Knockback, No Flash Effect, and No Sway | Teleports, surrender, disarm, noclip, speed boost, and Rapid Fire |
 
 Each player's menu and HUD are local. The host must run Solo Kit to use the actions marked **HOST ONLY**. The guest can see only the information their game receives. A blank weapon label cannot confirm that a suspect is unarmed. The mod leaves the game's normal joining and compatibility checks in place.
 
@@ -63,8 +65,9 @@ Shortcuts work with the menu closed. If your keyboard lacks a shortcut key, sele
 
 | Key | Action |
 | --- | --- |
-| Insert | Open or close Solo Kit |
+| Insert | Open or close Solo Kit, or check why the menu is unavailable |
 | ↑ / ↓ and Enter | Navigate and select |
+| M | Toggle the [minimap](docs/guide.md#minimap) in the upper right, independently of ESP |
 | F1 | Toggle Remove Recoil |
 | F2 | Toggle Remove Knockback for the weapon model |
 | F3 | Toggle No Flash Effect |
@@ -96,7 +99,7 @@ Close the game first. Keep a backup of any scripts you customized.
 | Command | Result |
 | --- | --- |
 | `python3 manage.py status` | Check the Proton override and compare installed scripts with the release |
-| `python3 manage.py disable` | Disable the managed loader before public play |
+| `python3 manage.py disable` | Disable the managed loader for unmodded play |
 | `python3 manage.py enable` | Re-enable the managed loader |
 | `python3 manage.py remove` | Remove the managed loader and its Proton override. Keep a backup in the extracted folder |
 
@@ -104,10 +107,11 @@ Close the game first. Keep a backup of any scripts you customized.
 
 | Symptom | What to check |
 | --- | --- |
-| Insert does nothing | Enter Quick Play, wait until you control your character, and close any pause screens. Check the path to `main.lua` and the SoloKit entry in `mods.txt`. |
-| No HP strip or menu | Look in `ReadyOrNot/Binaries/Win64/ue4ss/UE4SS.log` for `[SoloKit] Singleplayer session ready`, `[SoloKit] Private host session ready`, or `[SoloKit] Private guest session ready`. |
+| Insert does nothing | Fully exit and restart the game after updating the scripts. Wait until you can move, then press Insert once. If nothing appears, check the path to `main.lua`, the SoloKit entry in `mods.txt`, and the log below. |
+| The guest menu stays closed at the station | Check the message in the upper left or the latest `[SoloKit] Insert` line in the log. If you still see **Friends Only unconfirmed**, the game is running older scripts. Update the guest's PC and restart the game. |
+| No HP strip or menu | Look in `ReadyOrNot/Binaries/Win64/ue4ss/UE4SS.log` for `[SoloKit] Co-op guest session ready`. Hosts should see `Public host session ready` or `Private host session ready`. Solo players should see `Singleplayer session ready`. |
 | The installer finds another loader | Follow the manual steps for an existing UE4SS installation. Keep the existing `mods.txt` and DLLs. |
 | The installer cannot find the game | Check the default library path, install Proton Experimental, then launch the game once with it and exit. |
 | The game fails to launch | Close it and disable the mod using the method above. For a fresh manual loader installation, restore your previous Win64 files from backup if needed. |
 
-**Compatibility** was checked in Quick Play on Steam build `27084019` using Proton Experimental and UE4SS 4.0.0. Private host and guest behavior was tested with simulated sessions. Game updates can affect compatibility.
+**Compatibility** was checked in Quick Play on Steam build `27084019` using Proton Experimental and UE4SS 4.0.0. The guest menu also opened in a live co-op session. Automated tests cover the minimap and simulated public and private lobbies. The minimap still needs in-game verification. Game updates can affect compatibility.

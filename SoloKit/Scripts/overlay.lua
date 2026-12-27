@@ -1,6 +1,7 @@
 -- All widgets belong to one removable, non-interactive layer on the game's HUD.
 local esp = require("esp")
 local vitals = require("vitals")
+local minimap = require("minimap")
 local UI = {}
 UI.__index = UI
 local function color(r,g,b,a) return {R=r,G=g,B=b,A=a or 1} end
@@ -48,7 +49,7 @@ end
 
 local labels = {"ESP", "Aimbot", "Aim point", "Teleport all civilians", "Teleport all suspects",
                 "Force all to surrender", "Disarm All Suspects", "Teleport All Weapons", "Teleport All Contraband",
-                "Player HUD", "Noclip", "Speed boost"}
+                "Player HUD", "Minimap", "Noclip", "Speed boost"}
 local effectOptions=require("effects").options
 local effectOffset=#labels
 local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK"}
@@ -100,7 +101,7 @@ function UI.new(shortcuts,guestLocks)
                 local layer = widget(root,"CanvasPanel")
                 place(root,layer,0,0,1920,1080,2500)
                 local hud = setmetatable({layer=layer,owner=o,markers={},objectives={},placed={},layout=umg("Default__WidgetLayoutLibrary")},UI)
-                hud.menu,hud.rows = panel(layer,shortcuts,guestLocks)
+                if shortcuts then hud.menu,hud.rows = panel(layer,shortcuts,guestLocks) end
                 hud.toast = widget(layer,"CanvasPanel")
                 place(layer,hud.toast,46,90,460,54,11)
                 hud.toast:SetRenderTransformPivot({X=0,Y=0})
@@ -109,7 +110,7 @@ function UI.new(shortcuts,guestLocks)
                 rect(hud.toast,0,0,4,54,mint)
                 hud.message = text(hud.toast,"",22,27,16,white)
                 hud.toast:SetVisibility(1)
-                hud.menu:SetVisibility(1)
+                if hud.menu then hud.menu:SetVisibility(1) end
                 return hud
             end
         end
@@ -129,8 +130,9 @@ function UI:update(state)
     self.menu:SetVisibility(state.open and 3 or 1)
     if not state.open then return end
     local values = {state.esp and "ON" or "OFF", state.aim and "ON" or "OFF", state.zoneName,
-                    [10]=state.vitals and "ON" or "OFF", [11]=state.movement.flight and "ON" or "OFF",
-                    [12]=state.movement.speed>1 and state.movement.speed.."x" or "OFF"}
+                    [10]=state.vitals and "ON" or "OFF", [11]=state.minimap and "ON" or "OFF",
+                    [12]=state.movement.flight and "ON" or "OFF",
+                    [13]=state.movement.speed>1 and state.movement.speed.."x" or "OFF"}
     for i,opt in ipairs(effectOptions) do
         values[effectOffset+i]=state.effects[opt.id] and "ON" or "OFF"
     end
@@ -356,6 +358,11 @@ local function position(hud,m,point,w,width,height,below,clearance)
     return {X=x,Y=y-dx*h/2}
 end
 
+local function npcColor(group,surrendered,locked)
+    if group==2 then return cyan end
+    return locked and mint or surrendered and sand or red
+end
+
 function UI:mark(index,data,width,height)
     local m = self.markers[index]
     if not m then m=marker(self.layer) self.markers[index]=m end
@@ -364,12 +371,7 @@ function UI:mark(index,data,width,height)
         m.body:SetVisibility(3)
         m.visible=true
     end
-    local c = cyan
-    if data.group==1 then
-        c=red
-        if data.status=="SURRENDER" then c=sand end
-        if data.locked then c=mint end
-    end
+    local c = npcColor(data.group,data.status=="SURRENDER",data.locked)
     if m.status~=data.status or m.color~=c then
         m.title:SetText(FText(data.status))
         tint(m.title,c)
@@ -397,6 +399,113 @@ end
 local gold, violet = color(1,.78,.12), color(.80,.46,1)
 local orange = color(1,.245,.025)
 local rose = color(1,.38,.63)
+local function goalStyle(goal)
+    if goal.trap then return "TRAP",orange end
+    if goal.cache then return "CACHE",cyan end
+    if goal.report and goal.soft==nil then return "UNREPORTED",rose end
+    if goal.evidence and goal.soft==nil then return "EVIDENCE",mint end
+    if goal.soft then return "SOFT",violet end
+    return "MAIN",gold
+end
+
+local wallColor,trailColor=color(.40,.55,.64),color(.10,.61,.47)
+local mapSize=minimap.size
+local function mapPanel(layer)
+    local box=widget(layer,"CanvasPanel")
+    local w=mapSize+24
+    local slot=place(layer,box,0,34,w,mapSize+50,7)
+    slot:SetAlignment({X=1,Y=0})
+    rect(box,0,0,w,mapSize+50,color(.006,.012,.019,.90))
+    rect(box,12,12,3,14,mint)
+    text(box,"MINIMAP",23,18,12,white)
+    local step=mapSize/minimap.cells
+    text(box,"5 m",w-20-step,18,11,muted,1)
+    rect(box,w-12-step,18,step,2,mint)
+    for _,x in ipairs({w-12-step,w-13}) do rect(box,x,15,1,8,mint) end
+    local area=widget(box,"CanvasPanel")
+    place(box,area,12,38,mapSize,mapSize)
+    for i=0,minimap.cells do
+        rect(area,i*step,0,1,mapSize,line)
+        rect(area,0,i*step,mapSize,1,line)
+    end
+    -- Keep the player above all markers, even directly over a pickup.
+    local mid=mapSize/2
+    local arrow=widget(area,"CanvasPanel")
+    place(area,arrow,mid-10,mid-10,20,20,3)
+    for _,width in ipairs({6,3}) do
+        for _,side in ipairs({-1,1}) do
+            local tip,wing={X=10,Y=3},{X=10+side*6,Y=16}
+            segment(lineWidget(arrow),tip,wing,width,width==6 and nearBlack or white)
+        end
+    end
+    return {box=box,area=area,slot=slot,lines={},trail={},pins={}}
+end
+
+-- Each pool grows only when more markers are needed. Reuse a pin even if
+-- it switches between an objective diamond and an NPC square.
+local function dots(area,pool,points,trail)
+    for i,p in ipairs(points) do
+        local dot=pool[i]
+        if not dot then
+            local size=trail and 3 or 7
+            local image=rect(area,0,0,size,size,trailColor)
+            image.Slot:SetAlignment({X=.5,Y=.5})
+            image.Slot:SetZOrder(trail and 1 or 2)
+            dot={image=image,visible=true}
+            pool[i]=dot
+        end
+        if not dot.visible then dot.image:SetVisibility(3) dot.visible=true end
+        if not trail then
+            local c,angle
+            if p.goal then
+                c,angle=select(2,goalStyle(p.goal)),45
+            else
+                c,angle=npcColor(p.group,p.surrendered,p.locked),0
+            end
+            if c~=dot.color then dot.image:SetColorAndOpacity(c) dot.color=c end
+            if angle~=dot.angle then dot.image:SetRenderTransformAngle(angle) dot.angle=angle end
+        end
+        if p.X~=dot.x or p.Y~=dot.y then
+            dot.image.Slot:SetPosition({X=p.X,Y=p.Y})
+            dot.x,dot.y=p.X,p.Y
+        end
+    end
+    for i=#points+1,#pool do
+        local dot=pool[i]
+        if dot.visible then dot.image:SetVisibility(1) dot.visible=false end
+    end
+end
+
+function UI:minimap(ctx,suspects,civilians,lock)
+    local panel=self.mapPanel
+    if not ctx then
+        if self.mapState then
+            if panel then panel.box:SetVisibility(1) end
+            self.mapState=nil
+        end
+        return
+    end
+    local map=minimap.sample(ctx,self,suspects,civilians,lock)
+    if not map then return end
+    if not panel then panel=mapPanel(self.layer) self.mapPanel=panel end
+    local scale=self.layout:GetViewportScale(ctx.pc)
+    local width=scale>0 and self.layout:GetViewportSize(ctx.pc).X/scale or 0
+    if width<=0 then panel.box:SetVisibility(1) return end
+    if panel.width~=width then
+        panel.slot:SetPosition({X=width-46,Y=34})
+        panel.width=width
+    end
+    panel.box:SetVisibility(3)
+    for i,pair in ipairs(map.lines) do
+        local part=panel.lines[i] or lineWidget(panel.area)
+        panel.lines[i]=part
+        segment(part,pair[1],pair[2],2,wallColor)
+    end
+    for i=#map.lines+1,#panel.lines do segment(panel.lines[i]) end
+    dots(panel.area,panel.trail,map.trail,true)
+    dots(panel.area,panel.pins,map.pins,false)
+end
+
 local function objective(layer)
     local box = widget(layer,"CanvasPanel")
     local slot = place(layer,box,0,0,1,tagHeight,2)
@@ -432,12 +541,7 @@ function UI:objective(index,goal,point,meters,width,height,wire)
         m.visible=true
     end
     drawWire(self.layer,m,wire)
-    local kind,c="MAIN",gold
-    if goal.trap then kind,c="TRAP",orange
-    elseif goal.cache then kind,c="CACHE",cyan
-    elseif goal.report and goal.soft==nil then kind,c="UNREPORTED",rose
-    elseif goal.evidence and goal.soft==nil then kind,c="EVIDENCE",mint
-    elseif goal.soft then kind,c="SOFT",violet end
+    local kind,c=goalStyle(goal)
     if goal.evidence and goal.soft~=nil then kind=kind.." / EVIDENCE" end
     if m.color~=c then
         tint(m.title,c)

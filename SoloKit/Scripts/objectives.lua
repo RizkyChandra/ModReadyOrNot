@@ -161,6 +161,21 @@ local function collect(ctx)
     return list
 end
 
+-- Both HUD views follow physical items and ragdolls when their actor root
+-- stays behind. Check state again between discovery passes.
+function M.position(goal)
+    local a=goal.actor
+    if not valid(a) or a.bHidden or (goal.trap and a.TrapStatus~=0)
+        or (goal.report and a.bHasBeenReported)
+        or (goal.cache and (not a.bEnabled or a.bIsSecured)) then return end
+    local mesh=goal.mesh
+    if valid(mesh) then
+        local p=goal.bone and mesh:GetSocketLocation(goal.bone) or mesh:K2_GetComponentLocation()
+        if p then return p,true end
+    end
+    return a:K2_GetActorLocation()
+end
+
 -- Discover new targets periodically. The HUD projects them every frame.
 function M.list(ctx,hud)
     if not hud.goals or ctx.now >= hud.scanAt then

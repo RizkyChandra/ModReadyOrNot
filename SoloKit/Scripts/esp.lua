@@ -129,7 +129,7 @@ function ESP.release(hud)
         for _,entry in pairs(hud.poses) do restore(entry) end
         hud.poses=nil
     end
-    hud.goals=nil
+    if not hud.mapState then hud.goals=nil end
 end
 
 local function pose(hud,mesh)
@@ -178,17 +178,9 @@ local function drawGoals(ctx,hud,width,height,project)
     local visible={}
     local playerPos
     for _,goal in ipairs(objectives.list(ctx,hud)) do
-        local a=goal.actor
-        if a:IsValid() and not a.bHidden and (not goal.trap or a.TrapStatus==0)
-            and (not goal.report or not a.bHasBeenReported)
-            and (not goal.cache or (a.bEnabled and not a.bIsSecured)) then
-            -- Ragdolls and dropped weapons may move away from the actor root.
-            local mesh=goal.mesh
-            local physical
-            if mesh and mesh:IsValid() then
-                physical=goal.bone and mesh:GetSocketLocation(goal.bone) or mesh:K2_GetComponentLocation()
-            end
-            local p=project(physical or a:K2_GetActorLocation())
+        local location,physical=objectives.position(goal)
+        if location then
+            local p=project(location)
             local wire=goal.wire and projectWire(goal.wire,project,width,height)
             if not p or p.X<0 or p.X>width or p.Y<0 or p.Y>height then
                 p=wire and wire[1]
@@ -197,9 +189,9 @@ local function drawGoals(ctx,hud,width,height,project)
                 local distance
                 if physical then
                     playerPos=playerPos or ctx.player:K2_GetActorLocation()
-                    distance=math.sqrt((physical.X-playerPos.X)^2+(physical.Y-playerPos.Y)^2+(physical.Z-playerPos.Z)^2)
+                    distance=math.sqrt((location.X-playerPos.X)^2+(location.Y-playerPos.Y)^2+(location.Z-playerPos.Z)^2)
                 else
-                    distance=ctx.player:GetDistanceTo(a)
+                    distance=ctx.player:GetDistanceTo(goal.actor)
                 end
                 local meters=math.floor(distance/100+.5)
                 -- Some tasks offer several interactions around the same prop.

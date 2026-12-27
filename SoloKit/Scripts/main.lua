@@ -6,12 +6,13 @@ local esp = require("esp")
 local movement = require("movement").new()
 local effects = require("effects").new()
 local cone = 18 -- half-angle in degrees
-local state = {esp=false, aim=false, vitals=true, open=false, row=1, zone=2,
+local state = {esp=false, aim=false, vitals=true, minimap=false, open=false, row=1, zone=2,
                zoneName=targets.zones[2],movement=movement,effects=effects}
 local hud, worldId, playerId, mode, lock, hideAt, lastError
 local surrenderAt, attempts
 local actions = {}
-local shortcuts = {"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","DEL","PAGE_DOWN"}
+local insertPressed,blockedHud,blockedUntil,lastBlock
+local shortcuts = {"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
 local effectOffset=#shortcuts
 -- One list controls the menu, direct shortcuts, and Enter on a selected row.
 local hostKeys={F8=true,F9=true,F10=true,F11=true,HOME=true,END=true,DEL=true,PAGE_DOWN=true}
@@ -35,31 +36,51 @@ local function reset()
     actions = {}
 end
 
--- ESessionType on ReadyOrNotGameInstance. A public host can be alone too.
-local NONE, SINGLE, FRIENDS = 0, 1, 3
-local GUEST = "Private guest"
+-- ESessionType on ReadyOrNotGameInstance.
+local NONE, SINGLE, PUBLIC, FRIENDS = 0, 1, 2, 3
+local GUEST = "Co-op guest"
 local pvpPath = "/Script/ReadyOrNot.ReadyOrNotGameMode_PVP"
 local pvpClass
+local function atStation(world)
+    local name=world:GetFName():ToString():lower()
+    name=name:gsub("^ron_dlc%d+_station","ron_station"):gsub("^ron_station_dlc%d+","ron_station")
+    return name=="ron_station" or name=="ron_station_core" or name=="ron_station_lobbygamemode"
+        or name=="ron_station_multiplayerlobby" or name=="ron_station_mplobby"
+end
+
 local function session(world,system)
     local gm,gi = world.AuthorityGameMode,world.OwningGameInstance
-    if not valid(gi) or system:IsDedicatedServer(world) or gi:IsPlayingReplay() then return end
+    if not valid(gi) then return nil,"Waiting for the game instance" end
+    if system:IsDedicatedServer(world) or gi:IsPlayingReplay() then return nil,"Unavailable in this game mode" end
     local kind = gi.SessionType
     if not system:IsServer(world) then
-        -- Clients receive the mode class through GameState. Neither a missing
-        -- authority object nor a connection by itself proves a private match.
-        if kind~=FRIENDS or valid(gm) or system:IsStandalone(world) then return end
+        -- Connected guests can report NONE even at a playable station.
+        -- The connection and replicated game state determine the guest role.
+        if kind~=NONE and kind~=PUBLIC and kind~=FRIENDS then
+            return nil,"Waiting for a co-op session"
+        end
+        if valid(gm) or system:IsStandalone(world) then return nil,"Waiting for the guest role" end
         local driver,gs=world.NetDriver,world.GameState
-        if not valid(driver) or not valid(driver.ServerConnection) or not valid(gs)
-            or not gs:IsA("/Script/ReadyOrNot.ReadyOrNotGameState") or gs.bPvPMode~=false
-            or not valid(gs.GameModeClass) or gi:IsPublicMissionInProgress() then return end
+        if not valid(driver) or not valid(driver.ServerConnection) then return nil,"Waiting for the host connection" end
+        if not valid(gs) or not gs:IsA("/Script/ReadyOrNot.ReadyOrNotGameState") then
+            return nil,"Waiting for the co-op game state"
+        end
+        if gs.bPvPMode~=false then return nil,"Waiting for a non-PvP game state" end
+        -- Only a known station can be playable before the mission class arrives.
+        if not valid(gs.GameModeClass) then
+            if atStation(world) then return GUEST end
+            return nil,"Waiting for the mission game mode"
+        end
         if not valid(pvpClass) then pvpClass=StaticFindObject(pvpPath) end
         if valid(pvpClass) and not gs.GameModeClass:IsChildOf(pvpClass) then return GUEST end
-        return
+        return nil,"Requires a verified co-op game mode"
     end
-    if not valid(gm) or gm:IsA(pvpPath) then return end
+    if not valid(gm) or gm:IsA(pvpPath) then return nil,"Waiting for a co-op game mode" end
+    if kind==PUBLIC then return "Public host" end
     if kind==FRIENDS then return "Private host" end
     if (kind==SINGLE or kind==NONE) and not valid(world.NetDriver)
         and system:IsStandalone(world) then return "Singleplayer" end
+    return nil,"Waiting for singleplayer or co-op"
 end
 
 -- Recheck the current viewport and session before consuming any input.
@@ -69,14 +90,16 @@ local function context()
     local world = viewport.World
     if not valid(world) then return end
     local system, game = H.GetKismetSystemLibrary(), H.GetGameplayStatics()
-    local current = session(world,system)
-    if not current then return end
+    local current,reason = session(world,system)
+    if not current then return nil,reason end
     local pc = game:GetPlayerController(world,0)
-    if not valid(pc) or not pc:IsLocalPlayerController() or pc.bIsReplaySpectator then return end
+    if not valid(pc) or not pc:IsLocalPlayerController() or pc.bIsReplaySpectator then
+        return nil,"Waiting for local player control"
+    end
     local p = pc.Pawn
     if not valid(p) or not p:IsA("/Script/ReadyOrNot.PlayerCharacter")
         or not p:IsLocallyControlled() or p:IsDeadOrUnconscious()
-        or not valid(pc.PlayerCameraManager) then return end
+        or not valid(pc.PlayerCameraManager) then return nil,"Waiting for your officer and camera" end
     return {pc=pc, player=p, world=world, mode=current, guest=current==GUEST,
             cam=pc.PlayerCameraManager, system=system, game=game,
             math=H.GetKismetMathLibrary(), now=game:GetRealTimeSeconds(world),
@@ -141,8 +164,11 @@ local function command(ctx, id)
             state.vitals = not state.vitals
             notify(ctx,state.vitals and "Player HUD on" or "Player HUD off")
         elseif id == 11 then
-            notify(ctx,movement:toggle(ctx))
+            state.minimap = not state.minimap
+            notify(ctx,state.minimap and "Minimap on" or "Minimap off")
         elseif id == 12 then
+            notify(ctx,movement:toggle(ctx))
+        elseif id == 13 then
             notify(ctx,movement:cycle(ctx.player))
         elseif id>effectOffset then
             notify(ctx,effects:toggle(id-effectOffset))
@@ -151,9 +177,36 @@ local function command(ctx, id)
     if hud then hud:update(state) end
 end
 
+local function dismissBlock()
+    if blockedHud then blockedHud:destroy() blockedHud=nil end
+end
+
 local function step()
-    local ctx = context()
-    if not ctx then reset() return end
+    -- Insert can request a status message even before gameplay is enabled.
+    -- Consume it once here so a blocked press never carries into a mission.
+    local pressed=insertPressed
+    insertPressed=false
+    local ctx,reason = context()
+    if not ctx then
+        reset()
+        if blockedHud and (os.clock()>=blockedUntil or not blockedHud:alive() or reason~=lastBlock) then
+            dismissBlock()
+        end
+        if pressed or (reason and reason~=lastBlock) then
+            log((pressed and "Insert" or "Inactive").."   /   "..(reason or "Waiting for a supported session"))
+        end
+        lastBlock=reason
+        if pressed then
+            blockedHud=blockedHud or UI.new()
+            if blockedHud then
+                blockedUntil=os.clock()+4
+                blockedHud:notify(reason or "Waiting for a supported session")
+            end
+        end
+        return
+    end
+    dismissBlock()
+    lastBlock=nil
     if worldId ~= ctx.world:GetAddress() or playerId ~= ctx.player:GetAddress() or mode ~= ctx.mode then
         reset()
         worldId,playerId,mode = ctx.world:GetAddress(),ctx.player:GetAddress(),ctx.mode
@@ -164,14 +217,18 @@ local function step()
         hud = UI.new(shortcuts,ctx.guest and guestLocks or nil)
         if hud then
             hud:update(state)
-            notify(ctx,ctx.guest and "Private guest   /   Press INS for Solo Kit"
+            notify(ctx,ctx.guest and GUEST.."   /   Press INS for Solo Kit"
                 or "Solo Kit   /   Press INS to open the menu")
         end
     end
     local queue = actions
     actions = {}
+    if pressed then
+        command(ctx,"menu")
+        log(hud and (state.open and "Menu opened" or "Menu closed") or "Insert   /   Waiting for the game HUD")
+    end
     if ctx.paused then
-        if hud then hud:vitals(nil) hud:aimHint(nil) hud:hideAfter(0) end
+        if hud then hud:vitals(nil) hud:aimHint(nil) hud:minimap(nil) hud:hideAfter(0) end
         lock=nil
         return
     end
@@ -191,11 +248,12 @@ local function step()
     local suspects = (aim or draw) and targets.list(ctx,1)
     local path
     if aim then lock,path=targets.aim(ctx,suspects,state.zone,lock,cone) else lock=nil end
-    if hud then hud:aimHint(path,state.zoneName,ctx.pc) end
-    if draw then
-        esp.draw(ctx,hud,suspects,targets.list(ctx,2),lock)
-    elseif hud then
-        hud:hideAfter(0)
+    if hud then
+        local civilians=draw and targets.list(ctx,2)
+        hud:aimHint(path,state.zoneName,ctx.pc)
+        hud:minimap(state.minimap and ctx or nil,suspects,civilians,lock)
+        if draw then esp.draw(ctx,hud,suspects,civilians,lock)
+        else hud:hideAfter(0) end
     end
 end
 
@@ -204,7 +262,7 @@ local function bind(key,id,menuOnly)
         if worldId and (not menuOnly or state.open) then actions[#actions+1]=id end
     end)
 end
-bind(Key.INS,"menu")
+RegisterKeyBind(Key.INS,function() insertPressed=true end)
 bind(Key.UP_ARROW,"up",true)
 bind(Key.DOWN_ARROW,"down",true)
 bind(Key.RETURN,"enter",true)
@@ -218,4 +276,4 @@ LoopInGameThreadAfterFrames(1,function()
         pcall(reset)
     end
 end)
-log("Loaded. Press INS in singleplayer or Friends Only co-op.")
+log("Loaded. Press INS for the menu or session status.")

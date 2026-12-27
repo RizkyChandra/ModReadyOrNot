@@ -35,7 +35,7 @@ function obj:SetSize(v) self.size=v end
 function obj:SetRenderTransformAngle(v) self.angle=v end
 function obj:SetRenderTransform(v) self.angle=v.Angle self.transform=v end
 obj.SetAlignment=noop
-obj.SetPosition=noop
+function obj:SetPosition(v) self.position=v end
 obj.SetZOrder=noop
 obj.SetRenderTransformPivot=noop
 obj.SetColorAndOpacity=noop
@@ -197,16 +197,67 @@ function FindAllOf(class)
     assert(class=="W_PermanentOverlay_C")
     return {owner}
 end
-local keys={"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","DEL","PAGE_DOWN"}
+local keys={"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
 local state={open=true,row=4,zoneName="Chest",vitals=true,movement={speed=1},effects=require("effects").new()}
 for _,option in ipairs(state.effects.options) do keys[#keys+1]=option.key end
-local guestUI=UI.new(keys,{[4]=true,[11]=true,[16]=true})
+local guestUI=UI.new(keys,{[4]=true,[12]=true,[17]=true})
 guestUI:update(state)
-state.row,state.esp=1,true
+state.row,state.esp,state.minimap=1,true,true
 guestUI:update(state)
-assert(guestUI.rows[1].value.value=="ON")
-for _,i in ipairs({4,11,16}) do assert(guestUI.rows[i].value.value=="HOST ONLY") end
+assert(guestUI.rows[1].value.value=="ON" and guestUI.rows[11].value.value=="ON")
+for _,i in ipairs({4,12,17}) do assert(guestUI.rows[i].value.value=="HOST ONLY") end
 local hostUI=UI.new(keys)
 hostUI:update(state)
-assert(hostUI.rows[4].value.value==">" and hostUI.rows[11].value.value=="OFF")
+assert(hostUI.rows[4].value.value==">" and hostUI.rows[12].value.value=="OFF")
 print("OK - guest menu restrictions survive selection changes and do not affect the host")
+
+local notice=UI.new()
+assert(not notice.menu and not notice.rows)
+notice:notify("Waiting for the host connection")
+assert(notice.message.value=="Waiting for the host connection" and notice.toast.visibility==3)
+notice:notify(nil)
+assert(notice.toast.visibility==1)
+print("OK - inactive session messages work without creating a menu")
+
+-- Use the actual widget pool and objective cache with a simulated room.
+local ctx={now=0,player={},cam={},system={},pc={}}
+function ctx.player:K2_GetActorLocation() return {X=0,Y=0,Z=0} end
+function ctx.cam:GetCameraRotation() return {Yaw=0} end
+function ctx.system:LineTraceSingle(_,_,_,_,_,_,_,hit)
+    hit.Distance=500
+    return true
+end
+local device={TrapStatus=0,IsValid=obj.IsValid}
+function device:K2_GetActorLocation() return {X=500,Y=0,Z=0} end
+local actor={K2_GetActorLocation=device.K2_GetActorLocation,GetAddress=function() return 12 end}
+hud.goals,hud.scanAt={{actor=device,trap=true}},5
+hud:minimap(nil)
+assert(not hud.mapPanel)
+hud:minimap(ctx,{},{})
+local map=hud.mapPanel
+local pin=map.pins[1]
+assert(map.slot.position.X==2560-46 and map.box.visibility==3)
+assert(pin.angle==45 and pin.x==112 and pin.y==84 and #map.lines==7)
+hud:hideAfter(0)
+assert(hud.goals,"Hiding the skeleton overlay should preserve the minimap's objective cache")
+device.TrapStatus=1
+ctx.now=.1
+hud:minimap(ctx,{},{actor})
+assert(map.pins[1]==pin and pin.angle==0 and pin.visible and #map.pins==1)
+ctx.now=.2
+hud.layout.GetViewportScale=function() return 2 end
+hud:minimap(ctx,{},{})
+assert(not pin.visible and map.slot.position.X==1280-46)
+ctx.now=.3
+hud.layout.GetViewportScale=function() return 0 end
+hud:minimap(ctx,{},{})
+assert(map.box.visibility==1)
+hud:minimap(nil)
+assert(not hud.mapState)
+hud.layout.GetViewportScale=function() return 1 end
+hud:minimap(ctx,{},{actor})
+assert(hud.mapPanel==map and pin.visible and map.box.visibility==3 and map.lines[8].hidden)
+hud:minimap(nil)
+hud:hideAfter(0)
+assert(not hud.goals and map.box.visibility==1)
+print("OK - minimap resize, visibility, pin reuse, lines and shared objective cache")

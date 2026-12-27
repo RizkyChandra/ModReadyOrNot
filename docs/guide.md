@@ -2,9 +2,10 @@
 
 [Installation and controls](../README.md) · [Troubleshooting](../README.md#troubleshooting)
 
-If a friend is hosting, check [guest controls](../README.md#join-a-friends-game) first. Actions labeled **HOST ONLY** must be run by the host.
+If you joined a public or Friends Only co-op lobby, check [guest controls](../README.md#join-a-co-op-game) first. Actions labeled **HOST ONLY** must be run by the host.
 
 - [Mission controls](#mission-controls)
+- [Minimap](#minimap)
 - [Reading the overlay](#reading-the-overlay)
 - [Objective markers](#objective-markers)
 - [Trap markers](#trap-markers)
@@ -28,6 +29,22 @@ To deal with hidden weapons after a surrender, press **F10**, wait for the surre
 **F9** includes active and surrendered suspects as well as bodies that still need cuffs. It preserves their current condition and leaves anyone already cuffed or being restrained in place. Move close to a body and hold **F** when the restraint prompt appears. Bodies need extra room, so try an open area if the teleport count is low.
 
 **F8** and **F10** still apply only to conscious, unrestrained NPCs. Try Quick Play before using commands in Commander mode because they affect the mission.
+
+## Minimap
+
+Press **M** or select **Minimap** under **Player HUD** in the Insert menu. It starts off and works independently of **F5**. Guests can use it too.
+
+The white arrow stays in the center. The top of the map shows the direction you are looking. Each grid square spans **5 meters** and the map covers **40 × 40 meters**. Small mint dots trace your recent steps.
+
+![Simulated minimap showing a room with two doorways, a dotted path, nearby NPCs and objectives](images/minimap.png)
+
+*Simulated room using the minimap widgets.*
+
+- **Squares** show nearby NPCs. Red marks suspects, yellow marks surrendered suspects, cyan marks civilians and mint marks the current aim target.
+- **Diamonds** use the same colors as ESP. Gold marks main objectives, purple marks soft objectives, orange marks traps, pink marks reports, cyan marks caches and mint marks loose evidence.
+- **Gray lines** estimate nearby obstacles from horizontal collision checks. Furniture can appear as a wall, and small openings can be missed. An empty space does not guarantee a clear path.
+
+The map hides markers more than 2.25 meters above or below you. Stairs and uneven ground can affect which markers appear. Guests see the locations their game receives from the host.
 
 ## Reading the overlay
 

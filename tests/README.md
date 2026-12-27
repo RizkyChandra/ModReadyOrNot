@@ -8,14 +8,14 @@ for file in tests/*.lua; do lua "$file" || exit 1; done
 python3 -m py_compile manage.py
 ```
 
-For an in-game check, follow the [installation guide](../README.md#installation). In Quick Play, check the HUD, toggle ESP, and open the menu. Check that changing weapons and leaving the mission restore the previous weapon settings. The session tests simulate private hosting, public lobbies, guests, replays, and changes of authority.
+For an in-game check, follow the [installation guide](../README.md#installation). In Quick Play, check the HUD and open the menu. Press **M** with ESP off, turn through a doorway and check that the map rotates with your view. Toggle ESP with **F5** and confirm that the map stays visible. Check that changing weapons and leaving the mission restore the previous weapon settings. The session tests simulate private hosting, public lobbies, guests, replays, and changes of authority.
 
 ## Build the player ZIP
 
 From a tagged checkout, run the following commands in the repository root. Set `tag` to the release you want to package.
 
 ```sh
-tag=v1.1.0
+tag=v1.2.0
 base="SoloKit-$tag"
 mkdir -p dist
 git archive --format=zip --prefix="$base/" -o "dist/$base.zip" "$tag" README.md manage.py SoloKit docs
