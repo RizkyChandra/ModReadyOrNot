@@ -7,27 +7,29 @@ local movement = require("movement").new()
 local effects = require("effects").new()
 local interactions = require("interactions")
 local cone = 18 -- half-angle in degrees
-local state = {esp=false, aim=false, surrendered=false, vitals=true, minimap=false, open=false, row=1, zone=2,
-               zoneName=targets.zones[2],movement=movement,effects=effects}
+local state = {esp=false, aim=false, surrendered=false, vitals=true, open=false, row=1, zone=2,
+               zoneName=targets.zones[2],movement=movement,effects=effects,values={}}
 local hud, worldId, playerId, mode, lock, hideAt, lastError
 local surrenderAt, attempts, disarmed
 local actions = {}
 local insertPressed,blockedHud,blockedUntil,lastBlock
-local shortcuts = {"F5","F6","F7","F11","F8","F9","F10","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
-local effectOffset=#shortcuts
--- One list controls the menu, direct shortcuts, and Enter on a selected row.
-local hostKeys={F8=true,F9=true,F10=true,HOME=true,END=true,DEL=true,PAGE_DOWN=true}
+-- One list controls the menu, the shortcuts and Enter on a selected row.
+-- F1 and F2 each serve two rows, and the Ctrl key picks the second one.
+local HEALTH,SUPPLIES,WEAPON,RAPID,ESP,AIM,CIVILIANS,SUSPECTS,SURRENDER,ARREST_CIVILIANS,ARREST_SUSPECTS,
+      TARGET_SURRENDERED,SECURE,WEAPONS,CONTRABAND,HUD,NOCLIP,SPEED,FLASH,INSTANT = 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20
+local shortcuts={"F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F1","F2","HOME","END","PAGE_UP",
+                "DEL","PAGE_DOWN","SCROLL_LOCK","NUM_THREE"}
+local ctrlRows={[TARGET_SURRENDERED]=true,[SECURE]=true}
 local guestLocks={}
-for i,key in ipairs(shortcuts) do guestLocks[i]=hostKeys[key] end
-for i,opt in ipairs(effects.options) do
-    shortcuts[effectOffset+i]=opt.key
-    if opt.hostOnly then guestLocks[effectOffset+i]=true end
-end
--- Numpad 4 to 6 cuff everyone or secure everything through the game's own
--- completion, so they stay host-only like the other mission commands.
-local autos={"NUM_FOUR","NUM_FIVE","NUM_SIX"}
-local autoOffset=#shortcuts
-for i,key in ipairs(autos) do shortcuts[autoOffset+i]=key guestLocks[autoOffset+i]=true end
+for _,id in ipairs({HEALTH,SUPPLIES,RAPID,CIVILIANS,SUSPECTS,SURRENDER,ARREST_CIVILIANS,ARREST_SUSPECTS,SECURE,
+                    WEAPONS,CONTRABAND,NOCLIP,SPEED,INSTANT}) do guestLocks[id]=true end
+local supplies={"ammo","utilities"}
+local weaponEffects={"recoil","kick","sway"}
+-- F6 turns the aimbot on at the default aim point, walks through the other
+-- ones, and turns it off after the last.
+local aimCycle={}
+for i=2,#targets.zones do aimCycle[#aimCycle+1]=i end
+aimCycle[#aimCycle+1]=1
 
 local function log(msg) print("[SoloKit] "..msg.."\n") end
 local function valid(o) return o and o:IsValid() end
@@ -136,25 +138,47 @@ local function surrender(ctx)
     end
 end
 
--- Numpad 4 and 5 cuff every surrendered suspect or civilian at once, the
--- suspects' bodies included, and Numpad 6 secures every loose item. The
+-- F11 and F10 cuff every surrendered suspect or civilian at once, the
+-- suspects' bodies included, and Ctrl+F2 secures every loose item. The
 -- game's own completion runs without the held interaction and its
--- animation, so the officer is never locked in place. The step the game
--- accepted goes to the log; the officer sees the counts.
+-- animation, so the officer is never locked in place. Each step the game
+-- accepts goes to the log; the officer sees the counts.
 local function auto(ctx,which)
-    if which==3 then
-        local list=items.evidence(ctx)
-        local done,total,how=interactions.secure(ctx,list,items.available)
-        log(string.format("Auto   /   Evidence   %d of %d   %s",done,total,how or "refused"))
+    if which==SECURE then
+        local done,total=interactions.secure(ctx,items.evidence(ctx),items.available)
         return string.format("Evidence   /   Secured %d of %d",done,total)
     end
     local cuffs=interactions.handcuffs(ctx.player)
-    if not cuffs then return "Auto arrest   /   No handcuffs in the inventory" end
+    if not cuffs then return "Auto arrest   /   No handcuffs in the level" end
     local list,bodies,name=targets.uncuffed(ctx),true,"Suspects"
-    if which==2 then list,bodies,name=targets.list(ctx,2),false,"Civilians" end
-    local done,total,how=interactions.arrest(ctx.player,cuffs,list,bodies)
-    log(string.format("Auto   /   %s   %d of %d   %s",name,done,total,how or "refused"))
+    if which==ARREST_CIVILIANS then list,bodies,name=targets.list(ctx,2),false,"Civilians" end
+    local done,total=interactions.arrest(ctx.player,cuffs,list,bodies)
     return string.format("%s   /   Arrested %d of %d",name,done,total)
+end
+
+-- What each menu row shows on the right. Rows without a value are commands.
+local function values()
+    local fx=effects
+    return {
+        [HEALTH]=fx.god and "GOD" or fx.health and "HEALTH" or "OFF",
+        [SUPPLIES]=fx.ammo and fx.utilities and "ON" or (fx.ammo or fx.utilities) and "PART" or "OFF",
+        [WEAPON]=fx.recoil and fx.kick and fx.sway and "ON" or "OFF",
+        [RAPID]=fx.rapid and "ON" or "OFF",
+        [ESP]=state.esp and "ON" or "OFF",
+        [AIM]=state.aim and state.zoneName:upper() or "OFF",
+        [TARGET_SURRENDERED]=state.surrendered and "ON" or "OFF",
+        [HUD]=state.vitals and "ON" or "OFF",
+        [NOCLIP]=state.movement.flight and "ON" or "OFF",
+        [SPEED]=state.movement.speed>1 and state.movement.speed.."x" or "OFF",
+        [FLASH]=fx.flash and "ON" or "OFF",
+        [INSTANT]=fx.instant and "ON" or "OFF",
+    }
+end
+
+local function refresh()
+    if not hud then return end
+    state.values=values()
+    hud:update(state)
 end
 
 local function command(ctx, id)
@@ -168,47 +192,78 @@ local function command(ctx, id)
         state.row = id
         if ctx.guest and guestLocks[id] then
             notify(ctx,"Only the host can use this action")
-        elseif id == 1 then
+        elseif id==HEALTH then
+            -- Infinite Health, then God Mode, then off again.
+            local next
+            if effects.god then next=false elseif effects.health then next="god" else next="health" end
+            notify(ctx,effects:set({"health","god"},next) or "Health options unchanged")
+        elseif id==SUPPLIES then
+            local on=not (effects.ammo and effects.utilities)
+            effects:set(supplies,on)
+            notify(ctx,"Infinite Ammo and Utilities   "..(on and "on" or "off"))
+        elseif id==WEAPON then
+            local on=not (effects.recoil and effects.kick and effects.sway)
+            effects:set(weaponEffects,on)
+            notify(ctx,"Remove Recoil / Knockback / Sway   "..(on and "on" or "off"))
+        elseif id==RAPID then
+            notify(ctx,effects:toggle(effects:index("rapid")))
+        elseif id==ESP then
             state.esp = not state.esp
             notify(ctx,state.esp and "ESP on" or "ESP off")
-        elseif id == 2 then
-            state.aim = not state.aim
-            notify(ctx,state.aim and "Aimbot on   /   Hold right mouse button" or "Aimbot off")
-        elseif id == 3 then
-            state.zone = state.zone%#targets.zones+1
-            state.zoneName = targets.zones[state.zone]
-            notify(ctx,"Aim point   /   "..state.zoneName)
-        elseif id == 4 then
-            state.surrendered = not state.surrendered
-            notify(ctx,"Target surrendered suspects   "..(state.surrendered and "on" or "off"))
-        elseif id == 5 or id == 6 then
-            local moved,total = targets.gather(ctx,id==5 and 2 or 1)
-            local name = id==5 and "Civilians" or "Suspects"
+        elseif id==AIM then
+            local message
+            if not state.aim then
+                state.aim,state.zone=true,aimCycle[1]
+                message="Aimbot on   /   Hold right mouse button   /   "
+            else
+                local at=1
+                for i,zone in ipairs(aimCycle) do if zone==state.zone then at=i end end
+                if at<#aimCycle then
+                    state.zone=aimCycle[at+1]
+                    message="Aim point   /   "
+                else
+                    state.aim=false
+                end
+            end
+            state.zoneName=targets.zones[state.zone]
+            notify(ctx,message and message..state.zoneName or "Aimbot off")
+        elseif id==CIVILIANS or id==SUSPECTS then
+            local moved,total = targets.gather(ctx,id==CIVILIANS and 2 or 1)
+            local name = id==CIVILIANS and "Civilians" or "Suspects"
             notify(ctx,string.format("%s   /   Teleported %d of %d",name,moved,total))
-        elseif id == 7 then
+        elseif id==SURRENDER then
             attempts = 0
             surrender(ctx)
-        elseif id == 8 or id == 9 then
-            local moved,total = items.gather(ctx,id==8)
-            local name = id==8 and "Weapons" or "Contraband"
+        elseif id==ARREST_SUSPECTS or id==ARREST_CIVILIANS or id==SECURE then
+            notify(ctx,auto(ctx,id))
+        elseif id==TARGET_SURRENDERED then
+            state.surrendered = not state.surrendered
+            notify(ctx,"Target surrendered suspects   "..(state.surrendered and "on" or "off"))
+        elseif id==WEAPONS or id==CONTRABAND then
+            local moved,total = items.gather(ctx,id==WEAPONS)
+            local name = id==WEAPONS and "Weapons" or "Contraband"
             notify(ctx,string.format("%s   /   Teleported %d of %d",name,moved,total))
-        elseif id == 10 then
+        elseif id==HUD then
             state.vitals = not state.vitals
             notify(ctx,state.vitals and "Player HUD on" or "Player HUD off")
-        elseif id == 11 then
-            state.minimap = not state.minimap
-            notify(ctx,state.minimap and "Minimap on" or "Minimap off")
-        elseif id == 12 then
+        elseif id==NOCLIP then
             notify(ctx,movement:toggle(ctx))
-        elseif id == 13 then
+        elseif id==SPEED then
             notify(ctx,movement:cycle(ctx.player))
-        elseif id<=autoOffset then
-            notify(ctx,effects:toggle(id-effectOffset))
-        else
-            notify(ctx,auto(ctx,id-autoOffset))
+        elseif id==FLASH then
+            notify(ctx,effects:toggle(effects:index("flash")))
+        elseif id==INSTANT then
+            notify(ctx,effects:toggle(effects:index("instant")))
         end
     end
-    if hud then hud:update(state) end
+    refresh()
+end
+
+-- Ctrl held when a queued key is handled picks the second row of that key.
+local function held(ctx)
+    local pc=ctx.pc
+    return pc:IsInputKeyDown({KeyName=FName("LeftControl")})==true
+        or pc:IsInputKeyDown({KeyName=FName("RightControl")})==true
 end
 
 local function dismissBlock()
@@ -248,9 +303,9 @@ local function step()
     end
     if hud and not hud:alive() then hud:destroy() hud=nil end
     if not hud then
-        hud = UI.new(shortcuts,ctx.guest and guestLocks or nil)
+        hud = UI.new(shortcuts,ctx.guest and guestLocks or nil,ctrlRows)
         if hud then
-            hud:update(state)
+            refresh()
             notify(ctx,ctx.guest and GUEST.."   /   Press INS for Solo Kit"
                 or "Solo Kit   /   Press INS to open the menu")
         end
@@ -262,16 +317,17 @@ local function step()
         log(hud and (state.open and "Menu opened" or "Menu closed") or "Insert   /   Waiting for the game HUD")
     end
     if ctx.paused then
-        if hud then hud:vitals(nil) hud:aimHint(nil) hud:minimap(nil) hud:hideAfter(0) end
+        if hud then hud:vitals(nil) hud:aimHint(nil) hud:hideAfter(0) end
         lock=nil
         return
     end
-    for _,id in ipairs(queue) do command(ctx,id) end
+    local ctrl=held(ctx)
+    for _,a in ipairs(queue) do command(ctx,a.ctrl and ctrl and a.ctrl or a.id) end
     effects:step(ctx.player,ctx.now)
     local notice=not ctx.guest and movement:step(ctx)
     if notice then
         notify(ctx,notice)
-        if hud then hud:update(state) end
+        refresh()
     end
     if hud then hud:vitals(state.vitals and ctx.player or nil,ctx.now) end
     if not ctx.guest and surrenderAt and ctx.now>=surrenderAt then surrender(ctx) end
@@ -286,22 +342,29 @@ local function step()
         local civilians=draw and targets.list(ctx,2)
         local allies=draw and targets.list(ctx,3)
         hud:aimHint(path,state.zoneName,ctx.pc)
-        hud:minimap(state.minimap and ctx or nil,suspects,civilians,lock)
         if draw then esp.draw(ctx,hud,suspects,civilians,allies,lock)
         else hud:hideAfter(0) end
     end
 end
 
-local function bind(key,id,menuOnly)
+-- Each key is bound once. Its entry names the row for a plain press and,
+-- for F1 and F2, the row Ctrl picks instead.
+local function bind(key,action,menuOnly)
     RegisterKeyBind(key,function()
-        if worldId and (not menuOnly or state.open) then actions[#actions+1]=id end
+        if worldId and (not menuOnly or state.open) then actions[#actions+1]=action end
     end)
 end
 RegisterKeyBind(Key.INS,function() insertPressed=true end)
-bind(Key.UP_ARROW,"up",true)
-bind(Key.DOWN_ARROW,"down",true)
-bind(Key.RETURN,"enter",true)
-for i,key in ipairs(shortcuts) do bind(Key[key],i) end
+bind(Key.UP_ARROW,{id="up"},true)
+bind(Key.DOWN_ARROW,{id="down"},true)
+bind(Key.RETURN,{id="enter"},true)
+local keys={}
+for id,key in ipairs(shortcuts) do
+    local action=keys[key] or {}
+    if ctrlRows[id] then action.ctrl=id else action.id=id end
+    keys[key]=action
+end
+for key,action in pairs(keys) do bind(Key[key],action) end
 
 -- One pass per engine frame. No asynchronous timer or queued catch-up work.
 LoopInGameThreadAfterFrames(1,function()

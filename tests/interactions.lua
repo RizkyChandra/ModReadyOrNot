@@ -1,6 +1,7 @@
 package.path="SoloKit/Scripts/?.lua;"..package.path
 local fx=require("effects").new()
 local Interactions=require("interactions")
+Interactions.log=false
 local keys={}
 for i,opt in ipairs(fx.options) do keys[opt.id]=i end
 -- UE4SS returns an empty object, not nil, for a member that is missing or
@@ -53,7 +54,10 @@ local player=object({InventoryComp=inventory,Mesh=torsoMesh,Mesh1P=handsMesh,
                      CurrentRagdollArrestConfirmTime=0,MaxRagdollArrestConfirmTime=1.5})
 local driver=object({Driver=player,Slave=body,InteractionData=data})
 local drivers={driver}
-function FindAllOf(class) return class=="PairedInteractionDriver" and drivers or {} end
+local levelCuffs={}
+function FindAllOf(class)
+    return class=="PairedInteractionDriver" and drivers or class=="Zipcuffs" and levelCuffs or {}
+end
 local function step(now) fx:step(player,now or 0) end
 
 -- Off: the game keeps every clock and animation to itself.
@@ -214,6 +218,7 @@ print("OK - toggle off, reset, missing clocks, missing montage functions and a l
 -- Auto arrest runs the game's own completion. A character reports its
 -- state the way the game does: a cuffed body may keep IsArrested() false.
 local function npc(t)
+    t.id=t.id or "npc"
     local a=object(t)
     function a:IsArrested() return self.bArrestComplete==true end
     function a:IsArrestedAndDead() return false end
@@ -271,51 +276,103 @@ done,total,how=Interactions.arrest(player,cuffs,{oldNpc},true)
 assert(done==0 and total==1 and how==nil,"Without the game's functions nobody is cuffed, and nothing breaks")
 print("OK - auto arrest completes surrendered characters and bodies, starts a refused arrest, skips the rest")
 
--- The cuffs come from the officer's own inventory.
+-- The cuffs come from the officer's own inventory, else from any pair in
+-- the level such as a teammate's, else from the class's default object.
 inventory.InventoryItems={gun,pick,cuffs,multi}
 assert(Interactions.handcuffs(player)==cuffs)
 inventory.InventoryItems={gun,pick,multi}
+local spare,floating,default=object({bInInventory=true}),object({}),object({})
+for _,pair in ipairs({spare,floating}) do function pair:GetOwner() return nil end function pair:IsA(path) return path=="/Script/ReadyOrNot.Zipcuffs" end end
+function default:IsA(path) return path=="/Script/ReadyOrNot.Zipcuffs" end
+local dropped=object({})
+dropped.destroyed=true
+levelCuffs={floating,dropped}
+local function look(path) assert(path=="/Script/ReadyOrNot.Default__Zipcuffs","The class's own default object") return default end
+StaticFindObject=look
+assert(Interactions.handcuffs(player)==floating,"Without cuffs in the inventory, any pair in the level will do")
+levelCuffs={floating,spare}
+assert(Interactions.handcuffs(player)==spare,"A pair that someone carries comes first")
+levelCuffs={}
+assert(Interactions.handcuffs(player)==default,"Without any pair in the level, the default object knows how to cuff")
+StaticFindObject=nil
 assert(Interactions.handcuffs(player)==nil)
 inventory.InventoryItems={gun,object({destroyed=true}),cuffs}
 assert(Interactions.handcuffs(player)==cuffs)
 
--- Auto secure picks up every loose item and checks each one. An item the
--- pickup leaves behind is collected as the pending evidence, and the
--- player controller's own command secures the rest.
-local secured={}
-local function available(a) return not secured[a] end
-local rifle,stash,knife=object({}),object({}),object({})
-player.PickupEvidence=member(function(self,a) if a~=stash then secured[a]=true end end)
-player.CollectPendingEvidence=member(function(self) secured[self.PendingEvidence]=true self.collected=self.collected+1 end)
-player.collected=0
-local pc=object({})
-pc.SecureAllEvidence=member(function(self) self.run=self.run+1 secured[rifle]=true secured[stash]=true secured[knife]=true end)
-pc.run=0
-local ctx={player=player,pc=pc}
-local gone=object({})
+-- Auto secure runs the character's pickup for every loose item and checks
+-- each one. The pickup reports the collection to the component's
+-- collecting character, and the game crashes on a missing one, so the
+-- officer is set as that character first. An item the pickup leaves
+-- behind is collected as the pending evidence instead; the player
+-- controller's own command only runs when nothing else worked.
+local secured,picked={},0
+local function available(a) return secured[a]~=true end
+local function looseItem()
+    local ev=object({bIsBeingCollected=false})
+    ev.IsBeingCollected=member(function(self) return self.bIsBeingCollected==true end)
+    return object({EvidenceComponent=ev,id="evidence"})
+end
+local rifle,stash,knife,gone=looseItem(),looseItem(),looseItem(),looseItem()
 secured[gone]=true
-done,total,how=Interactions.secure(ctx,{{actor=rifle},{actor=stash},{actor=gone}},available)
-assert(done==2 and total==2 and how=="PickupEvidence" and player.collected==1 and pc.run==0)
+player.PickupEvidence=member(function(self,a)
+    assert(a.EvidenceComponent.CollectingCharacter==player and a.EvidenceComponent.bIsBeingCollected==true,
+        "The collecting character is set before the pickup")
+    picked=picked+1
+    if a~=stash then secured[a]=true end
+end)
+player.collected=0
+player.CollectPendingEvidence=member(function(self) secured[self.PendingEvidence]=true self.collected=self.collected+1 end)
+local pc=object({})
+pc.run=0
+pc.SecureAllEvidence=member(function(self) self.run=(self.run or 0)+1 secured[rifle]=true secured[stash]=true secured[knife]=true end)
+local ctx={player=player,pc=pc}
+local done,total,how=Interactions.secure(ctx,{{actor=rifle},{actor=stash},{actor=knife},{actor=gone}},available)
+assert(done==3 and total==3 and how=="PickupEvidence + CollectPendingEvidence" and picked==3 and player.collected==1 and pc.run==0)
 assert(player.PendingEvidence:IsValid()==false,"The pending evidence is cleared again")
--- Without the per-item functions, the player controller secures everything.
+for _,a in ipairs({rifle,stash,knife}) do assert(a.EvidenceComponent.CollectingCharacter==player) end
+-- A collection that already runs is someone else's, and stays theirs. A
+-- collecting character left over from an earlier hold blocks nothing.
+for _,a in ipairs({rifle,stash,knife}) do a.EvidenceComponent.bIsBeingCollected=false end
+secured={}; picked=0
+stash.EvidenceComponent.bIsBeingCollected=true
+stash.EvidenceComponent.CollectingCharacter=body
+done,total,how=Interactions.secure(ctx,{{actor=rifle},{actor=stash},{actor=knife}},available)
+assert(done==2 and total==3 and picked==2 and how=="PickupEvidence","A running collection is left alone")
+-- A refused item gets its component back, and the controller's command
+-- only runs when the character could not collect anything.
+for _,a in ipairs({rifle,stash,knife}) do
+    a.EvidenceComponent.bIsBeingCollected=false
+    a.EvidenceComponent.CollectingCharacter=nil
+end
 secured={}
-player.PickupEvidence,player.CollectPendingEvidence=nil,nil
+player.PickupEvidence,player.CollectPendingEvidence=member(function() end),nil
+picked=0
 done,total,how=Interactions.secure(ctx,{{actor=rifle},{actor=stash},{actor=knife}},available)
 assert(done==3 and total==3 and how=="SecureAllEvidence" and pc.run==1)
--- A character function that works for some items keeps the credit.
-secured={}; secured[rifle]=true
-player.PickupEvidence=member(function(self,a) if a==knife then secured[a]=true end end)
-done,total,how=Interactions.secure(ctx,{{actor=rifle},{actor=stash},{actor=knife}},available)
-assert(done==2 and total==2 and how=="PickupEvidence + SecureAllEvidence")
--- Without the controller command, a refused item stays refused.
-secured={}; secured[knife]=true
+for _,a in ipairs({rifle,stash,knife}) do
+    assert(a.EvidenceComponent.CollectingCharacter:IsValid()==false and a.EvidenceComponent.bIsBeingCollected==false,
+        "A refused item is left as it was")
+end
+-- Without the controller command, refused items stay refused.
+secured={}
 player.PickupEvidence=nil
 done,total,how=Interactions.secure({player=player,pc=object({})},{{actor=stash},{actor=knife}},available)
-assert(done==0 and total==1 and how==nil)
--- An item that was picked up or destroyed meanwhile is not counted.
+assert(done==0 and total==2 and how==nil and pc.run==1)
+-- A component that will not take the officer is left alone: the game
+-- would report the collection to nobody, which closes the game.
+local stubborn=looseItem()
+getmetatable(stubborn.EvidenceComponent).__newindex=function(self,key,value)
+    if key~="CollectingCharacter" then rawset(self,key,value) end
+end
+secured={}; picked=0
+done,total,how=Interactions.secure({player=player,pc=object({})},{{actor=stubborn}},available)
+assert(done==0 and total==1 and how==nil and picked==0 and stubborn.EvidenceComponent.bIsBeingCollected==false,
+    "A pickup without a collecting character must never run")
+-- A working controller command comes without any per-item call, and an
+-- item that was picked up or destroyed meanwhile is not counted.
 secured={}
 local lost=object({})
 lost.destroyed=true
-done,total,how=Interactions.secure(ctx,{{actor=lost},{},{actor=knife}},available)
-assert(done==1 and total==1)
-print("OK - auto secure picks up loose evidence, falls back to the pending evidence and the controller command")
+done,total,how=Interactions.secure({player=player,pc=pc},{{actor=lost},{},{actor=knife}},available)
+assert(done==1 and total==1 and how=="SecureAllEvidence")
+print("OK - auto secure sets the collecting character before the pickup, falls back to the pending evidence and the controller command")

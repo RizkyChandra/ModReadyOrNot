@@ -218,42 +218,39 @@ function FindAllOf(class)
     assert(class=="W_PermanentOverlay_C")
     return {owner}
 end
-local keys={"F5","F6","F7","F11","F8","F9","F10","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
-local state={open=true,row=4,zoneName="Chest",vitals=true,movement={speed=1},effects=require("effects").new()}
-for _,option in ipairs(state.effects.options) do keys[#keys+1]=option.key end
-for _,key in ipairs({"NUM_FOUR","NUM_FIVE","NUM_SIX"}) do keys[#keys+1]=key end
-local guestLocks={[5]=true,[12]=true}
-for i,option in ipairs(state.effects.options) do guestLocks[13+i]=option.hostOnly end
-for i=24,26 do guestLocks[i]=true end
-local guestUI=UI.new(keys,guestLocks)
+local keys={"F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F1","F2","HOME","END","PAGE_UP",
+            "DEL","PAGE_DOWN","SCROLL_LOCK","NUM_THREE"}
+local ctrlRows={[12]=true,[13]=true}
+-- Health, supplies, rapid fire, the seven mission commands, noclip, speed
+-- and Instant Interactions stay host-only.
+local guestLocks={}
+for _,i in ipairs({1,2,4,7,8,9,10,11,13,14,15,17,18,20}) do guestLocks[i]=true end
+local state={open=true,row=4,movement={speed=1},effects=require("effects").new(),
+             values={[1]="OFF",[3]="ON",[5]="ON",[6]="CHEST",[12]="ON",[16]="ON",[19]="OFF"}}
+local guestUI=UI.new(keys,guestLocks,ctrlRows)
 guestUI:update(state)
-state.row,state.esp,state.minimap=1,true,true
-guestUI:update(state)
-assert(guestUI.rows[1].value.value=="ON" and guestUI.rows[11].value.value=="ON")
--- Teleports, surrender and disarm, rapid fire, supplies, the two health
--- options, Instant Interactions and the three auto commands stay host-only.
-for _,i in ipairs({5,12,17,19,20,21,22,23,24,25,26}) do assert(guestUI.rows[i].value.value=="HOST ONLY",i) end
-for _,i in ipairs({4,14,15,16,18}) do assert(guestUI.rows[i].value.value=="OFF",i) end
-assert(guestUI.rows[4].key.value=="F11","Guests keep the aimbot options")
-local hostUI=UI.new(keys)
+for _,i in ipairs({1,2,4,7,8,9,10,11,13,14,15,17,18,20}) do assert(guestUI.rows[i].value.value=="HOST ONLY",i) end
+-- Recoil, knockback and sway, ESP, the aimbot, the surrendered-suspect option, the HUD and the
+-- screen effects stay available to guests.
+for _,i in ipairs({3,5,6,12,16,19}) do assert(guestUI.rows[i].value.value==state.values[i],i) end
+assert(guestUI.rows[12].key.value=="CTRL+F1" and guestUI.rows[13].key.value=="CTRL+F2","The second row of a key names Ctrl")
+assert(guestUI.rows[1].key.value=="F1" and guestUI.rows[2].key.value=="F2" and guestUI.rows[11].key.value=="F11")
+local hostUI=UI.new(keys,nil,ctrlRows)
 hostUI:update(state)
-assert(hostUI.rows[5].value.value==">" and hostUI.rows[12].value.value=="OFF")
-state.effects.utilities=true
-state.surrendered=true
-hostUI:update(state)
-assert(hostUI.rows[19].value.value=="OFF" and hostUI.rows[20].value.value=="ON")
-assert(hostUI.rows[4].value.value=="ON")
-assert(hostUI.rows[22].value.value=="OFF" and hostUI.rows[22].key.value=="NUM 0")
-assert(hostUI.rows[16].key.value=="F3" and hostUI.rows[7].key.value=="F10" and #hostUI.rows==26)
-assert(hostUI.rows[23].key.value=="NUM 3" and hostUI.rows[23].value.value=="OFF")
--- The auto commands take no value and sit in their own group after the options.
-assert(hostUI.rows[24].key.value=="NUM 4" and hostUI.rows[25].key.value=="NUM 5" and hostUI.rows[26].key.value=="NUM 6")
-assert(hostUI.rows[24].value.value==">" and hostUI.rows[26].value.value==">")
-assert(hostUI.rows[24].value.Slot.position.Y-hostUI.rows[23].value.Slot.position.Y>33,"A break separates the commands from the options")
+-- Commands show an arrow, toggles their state, and the aimbot its aim point.
+assert(hostUI.rows[7].value.value==">" and hostUI.rows[13].value.value==">" and hostUI.rows[19].value.value=="OFF")
+assert(hostUI.rows[6].value.value=="CHEST" and hostUI.rows[20].key.value=="NUM 3" and #hostUI.rows==20)
+assert(hostUI.rows[16].key.value=="PGUP" and hostUI.rows[19].key.value=="SCRLK" and hostUI.rows[18].key.value=="PGDN")
+-- Options, mission commands, officer controls and the remaining options form four groups.
+for _,i in ipairs({7,14,19}) do
+    assert(hostUI.rows[i].value.Slot.position.Y-hostUI.rows[i-1].value.Slot.position.Y>33,i)
+end
+assert(hostUI.rows[8].value.Slot.position.Y-hostUI.rows[7].value.Slot.position.Y==33)
 assert(hostUI.menu.Slot.size.Y*.83+145<=1080)
-state.effects.god=true
+state.values[1]="GOD"
+state.values[18]="2x"
 hostUI:update(state)
-assert(hostUI.rows[21].value.value=="OFF" and hostUI.rows[22].value.value=="ON")
+assert(hostUI.rows[1].value.value=="GOD" and hostUI.rows[18].value.value=="2x")
 print("OK - guest menu restrictions survive selection changes and do not affect the host")
 
 local notice=UI.new()
@@ -263,46 +260,3 @@ assert(notice.message.value=="Waiting for the host connection" and notice.toast.
 notice:notify(nil)
 assert(notice.toast.visibility==1)
 print("OK - inactive session messages work without creating a menu")
-
--- Use the actual widget pool and objective cache with a simulated room.
-local ctx={now=0,player={},cam={},system={},pc={}}
-function ctx.player:K2_GetActorLocation() return {X=0,Y=0,Z=0} end
-function ctx.cam:GetCameraRotation() return {Yaw=0} end
-function ctx.system:LineTraceSingle(_,_,_,_,_,_,_,hit)
-    hit.Distance=500
-    return true
-end
-local device={TrapStatus=0,IsValid=obj.IsValid}
-function device:K2_GetActorLocation() return {X=500,Y=0,Z=0} end
-local actor={K2_GetActorLocation=device.K2_GetActorLocation,GetAddress=function() return 12 end}
-hud.goals,hud.scanAt={{actor=device,trap=true}},5
-hud:minimap(nil)
-assert(not hud.mapPanel)
-hud:minimap(ctx,{},{})
-local map=hud.mapPanel
-local pin=map.pins[1]
-assert(map.slot.position.X==2560-46 and map.box.visibility==3)
-assert(pin.angle==45 and pin.x==112 and pin.y==84 and #map.lines==7)
-hud:hideAfter(0)
-assert(hud.goals,"Hiding the skeleton overlay should preserve the minimap's objective cache")
-device.TrapStatus=1
-ctx.now=.1
-hud:minimap(ctx,{},{actor})
-assert(map.pins[1]==pin and pin.angle==0 and pin.visible and #map.pins==1)
-ctx.now=.2
-hud.layout.GetViewportScale=function() return 2 end
-hud:minimap(ctx,{},{})
-assert(not pin.visible and map.slot.position.X==1280-46)
-ctx.now=.3
-hud.layout.GetViewportScale=function() return 0 end
-hud:minimap(ctx,{},{})
-assert(map.box.visibility==1)
-hud:minimap(nil)
-assert(not hud.mapState)
-hud.layout.GetViewportScale=function() return 1 end
-hud:minimap(ctx,{},{actor})
-assert(hud.mapPanel==map and pin.visible and map.box.visibility==3 and map.lines[8].hidden)
-hud:minimap(nil)
-hud:hideAfter(0)
-assert(not hud.goals and map.box.visibility==1)
-print("OK - minimap resize, visibility, pin reuse, lines and shared objective cache")

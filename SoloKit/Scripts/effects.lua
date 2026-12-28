@@ -1,23 +1,30 @@
 -- Per-instance settings for the local player's equipment and camera.
+-- The keys live in main.lua: several options share one key there.
 local Utilities = require("utilities")
 local Interactions = require("interactions")
 local Effects = {}
 Effects.__index = Effects
 Effects.options = {
-    {id="recoil",label="Remove Recoil",key="F1"},
-    {id="kick",label="Remove Knockback",key="F2"},
-    {id="flash",label="No Flash / Toxic / Hurt FX",key="F3"},
-    {id="rapid",label="Rapid Fire",key="F4",hostOnly=true},
-    {id="sway",label="No Sway",key="SCROLL_LOCK"},
-    {id="ammo",label="Infinite Ammo",key="NUM_ONE",hostOnly=true},
-    {id="utilities",label="Infinite Utilities",key="NUM_TWO",hostOnly=true},
-    {id="health",label="Infinite Health",key="NUM_SEVEN",hostOnly=true},
-    {id="god",label="God Mode",key="NUM_ZERO",hostOnly=true},
-    {id="instant",label="Instant Interactions",key="NUM_THREE",hostOnly=true},
+    {id="recoil",label="Remove Recoil"},
+    {id="kick",label="Remove Knockback"},
+    {id="flash",label="No Flash / Toxic / Hurt FX"},
+    {id="rapid",label="Rapid Fire"},
+    {id="sway",label="No Sway"},
+    {id="ammo",label="Infinite Ammo"},
+    {id="utilities",label="Infinite Utilities"},
+    {id="health",label="Infinite Health"},
+    {id="god",label="God Mode"},
+    {id="instant",label="Instant Interactions"},
 }
 
 function Effects.new()
     return setmetatable({},Effects)
+end
+
+function Effects:index(id)
+    for i,opt in ipairs(self.options) do
+        if opt.id==id then return i end
+    end
 end
 
 function Effects:toggle(i)
@@ -25,6 +32,18 @@ function Effects:toggle(i)
     self[opt.id]=not self[opt.id]
     if opt.id=="rapid" and self.rapid then return "Rapid Fire   /   2x" end
     return opt.label..(self[opt.id] and " on" or " off")
+end
+
+-- Options that share a key. `on` is the new state of every option, or the
+-- one option to switch on while the others go off. Each option keeps its
+-- own switching, so whatever it changed is put back. The message names
+-- the option that changed last.
+function Effects:set(ids,on)
+    local message
+    for _,id in ipairs(ids) do
+        if self[id]~=(on==true or on==id) then message=self:toggle(self:index(id)) end
+    end
+    return message
 end
 
 local function valid(o) return o and o:IsValid() end
@@ -156,7 +175,7 @@ local function tune(s,options)
 end
 
 -- Entries in the player's post-processing list, each with the game's own call
--- to stop it while it is already running. F3 suppresses all of them.
+-- to stop it while it is already running. No Flash / Toxic / Hurt FX suppresses all of them.
 local suppressed={{"Flashbang","StopFlashbangEffect"},{"ToxicGas","StopToxicGasEffect"},{"Injury","StopInjuryEffects"}}
 
 local function effectEntry(pp,name)

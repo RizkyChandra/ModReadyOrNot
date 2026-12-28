@@ -1,7 +1,6 @@
 -- All widgets belong to one removable, non-interactive layer on the game's HUD.
 local esp = require("esp")
 local vitals = require("vitals")
-local minimap = require("minimap")
 local UI = {}
 UI.__index = UI
 local function color(r,g,b,a) return {R=r,G=g,B=b,A=a or 1} end
@@ -47,27 +46,17 @@ local function text(parent, str, x,y, size,c, align)
     return o
 end
 
-local labels = {"ESP", "Aimbot", "Aim point", "Target surrendered suspects",
-                "Teleport all civilians", "Teleport all suspects",
-                "Force surrender and disarm", "Teleport All Weapons", "Teleport All Contraband",
-                "Player HUD", "Minimap", "Noclip", "Speed boost"}
-local effectOptions=require("effects").options
-local effectOffset=#labels
-local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK",NUM_ONE="NUM 1",NUM_TWO="NUM 2",
-                NUM_SEVEN="NUM 7",NUM_ZERO="NUM 0",NUM_THREE="NUM 3",NUM_FOUR="NUM 4",NUM_FIVE="NUM 5",
-                NUM_SIX="NUM 6"}
-local breaks={[5]=true,[8]=true,[10]=true,[effectOffset+1]=true}
-for i,opt in ipairs(effectOptions) do
-    labels[effectOffset+i]=opt.label
-end
--- The one-shot commands follow the options. They show an arrow like the
--- teleport rows and take no value.
-for _,label in ipairs({"Auto arrest surrendered suspects", "Auto arrest surrendered civilians",
-                       "Auto secure evidence"}) do
-    labels[#labels+1]=label
-end
-breaks[#labels-2]=true
-local function panel(layer,shortcuts,guestLocks)
+local labels = {"Infinite Health / God Mode", "Infinite Ammo and Utilities",
+                "Remove Recoil / Knockback / Sway", "Rapid Fire", "ESP", "Aimbot",
+                "Teleport all civilians", "Teleport all suspects", "Force surrender and disarm",
+                "Auto arrest civilians", "Auto arrest suspects",
+                "Target surrendered suspects", "Auto secure evidence",
+                "Teleport All Weapons", "Teleport All Contraband", "Player HUD", "Noclip", "Speed boost",
+                "No Flash / Toxic / Hurt FX", "Instant Interactions"}
+local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK",NUM_THREE="NUM 3"}
+-- Options, mission commands, officer controls and the remaining options.
+local breaks={[7]=true,[14]=true,[19]=true}
+local function panel(layer,shortcuts,guestLocks,ctrlRows)
     local menu = widget(layer,"CanvasPanel")
     local rowHeight=33 -- every row at this height and scale still fits a 1080p screen
     local height=144+rowHeight*#labels
@@ -91,7 +80,7 @@ local function panel(layer,shortcuts,guestLocks)
         end
         local bg = rect(menu,12,y-16,436,32,active)
         local bar = rect(menu,12,y-16,4,32,mint)
-        local key = text(menu,keyNames[shortcuts[i]] or shortcuts[i],28,y,14,mint)
+        local key = text(menu,(ctrlRows and ctrlRows[i] and "CTRL+" or "")..(keyNames[shortcuts[i]] or shortcuts[i]),28,y,14,mint)
         local locked = guestLocks and guestLocks[i]
         text(menu,label,97,y,17,locked and muted or white)
         local value = text(menu,locked and "HOST ONLY" or "",430,y,locked and 12 or 15,locked and sand or muted,1)
@@ -104,7 +93,7 @@ local function panel(layer,shortcuts,guestLocks)
     return menu,rows
 end
 
-function UI.new(shortcuts,guestLocks)
+function UI.new(shortcuts,guestLocks,ctrlRows)
     for _,o in ipairs(FindAllOf("W_PermanentOverlay_C") or {}) do
         if valid(o) and o:IsInViewport() and valid(o.WidgetTree) then
             local root = o.WidgetTree.RootWidget
@@ -112,7 +101,7 @@ function UI.new(shortcuts,guestLocks)
                 local layer = widget(root,"CanvasPanel")
                 place(root,layer,0,0,1920,1080,2500)
                 local hud = setmetatable({layer=layer,owner=o,markers={},objectives={},placed={},layout=umg("Default__WidgetLayoutLibrary")},UI)
-                if shortcuts then hud.menu,hud.rows = panel(layer,shortcuts,guestLocks) end
+                if shortcuts then hud.menu,hud.rows = panel(layer,shortcuts,guestLocks,ctrlRows) end
                 hud.toast = widget(layer,"CanvasPanel")
                 place(layer,hud.toast,46,90,460,54,11)
                 hud.toast:SetRenderTransformPivot({X=0,Y=0})
@@ -137,25 +126,20 @@ function UI:destroy()
     if valid(self.layer) then self.layer:RemoveFromParent() end
 end
 
+-- The menu shows what main.lua puts in state.values for each row. Rows
+-- without a value are commands and show an arrow.
 function UI:update(state)
     self.menu:SetVisibility(state.open and 3 or 1)
     if not state.open then return end
-    local values = {state.esp and "ON" or "OFF", state.aim and "ON" or "OFF", state.zoneName,
-                    [4]=state.surrendered and "ON" or "OFF",
-                    [10]=state.vitals and "ON" or "OFF", [11]=state.minimap and "ON" or "OFF",
-                    [12]=state.movement.flight and "ON" or "OFF",
-                    [13]=state.movement.speed>1 and state.movement.speed.."x" or "OFF"}
-    for i,opt in ipairs(effectOptions) do
-        values[effectOffset+i]=state.effects[opt.id] and "ON" or "OFF"
-    end
     for i,r in ipairs(self.rows) do
+        local value = state.values and state.values[i]
         local selected = i == state.row
         r.bg:SetVisibility(selected and 3 or 1)
         r.bar:SetVisibility(selected and 3 or 1)
         tint(r.key, selected and mint or muted)
         if not r.locked then
-            r.value:SetText(FText(values[i] or ">"))
-            tint(r.value, (values[i] and values[i]~="OFF") and mint or muted)
+            r.value:SetText(FText(value or ">"))
+            tint(r.value, (value and value~="OFF") and mint or muted)
         end
     end
 end
@@ -429,104 +413,6 @@ local function goalStyle(goal)
     if goal.evidence and goal.soft==nil then return "EVIDENCE",mint end
     if goal.soft then return "SOFT",violet end
     return "MAIN",gold
-end
-
-local wallColor,trailColor=color(.40,.55,.64),color(.10,.61,.47)
-local mapSize=minimap.size
-local function mapPanel(layer)
-    local box=widget(layer,"CanvasPanel")
-    local w=mapSize+24
-    local slot=place(layer,box,0,34,w,mapSize+50,7)
-    slot:SetAlignment({X=1,Y=0})
-    rect(box,0,0,w,mapSize+50,color(.006,.012,.019,.90))
-    rect(box,12,12,3,14,mint)
-    text(box,"MINIMAP",23,18,12,white)
-    local step=mapSize/minimap.cells
-    text(box,"5 m",w-20-step,18,11,muted,1)
-    rect(box,w-12-step,18,step,2,mint)
-    for _,x in ipairs({w-12-step,w-13}) do rect(box,x,15,1,8,mint) end
-    local area=widget(box,"CanvasPanel")
-    place(box,area,12,38,mapSize,mapSize)
-    for i=0,minimap.cells do
-        rect(area,i*step,0,1,mapSize,line)
-        rect(area,0,i*step,mapSize,1,line)
-    end
-    -- Keep the player above all markers, even directly over a pickup.
-    local mid=mapSize/2
-    local arrow=widget(area,"CanvasPanel")
-    place(area,arrow,mid-10,mid-10,20,20,3)
-    for _,width in ipairs({6,3}) do
-        for _,side in ipairs({-1,1}) do
-            local tip,wing={X=10,Y=3},{X=10+side*6,Y=16}
-            segment(lineWidget(arrow),tip,wing,width,width==6 and nearBlack or white)
-        end
-    end
-    return {box=box,area=area,slot=slot,lines={},trail={},pins={}}
-end
-
--- Each pool grows only when more markers are needed. Reuse a pin even if
--- it switches between an objective diamond and an NPC square.
-local function dots(area,pool,points,trail)
-    for i,p in ipairs(points) do
-        local dot=pool[i]
-        if not dot then
-            local size=trail and 3 or 7
-            local image=rect(area,0,0,size,size,trailColor)
-            image.Slot:SetAlignment({X=.5,Y=.5})
-            image.Slot:SetZOrder(trail and 1 or 2)
-            dot={image=image,visible=true}
-            pool[i]=dot
-        end
-        if not dot.visible then dot.image:SetVisibility(3) dot.visible=true end
-        if not trail then
-            local c,angle
-            if p.goal then
-                c,angle=select(2,goalStyle(p.goal)),45
-            else
-                c,angle=npcColor(p.group,p.surrendered,p.locked),0
-            end
-            if c~=dot.color then dot.image:SetColorAndOpacity(c) dot.color=c end
-            if angle~=dot.angle then dot.image:SetRenderTransformAngle(angle) dot.angle=angle end
-        end
-        if p.X~=dot.x or p.Y~=dot.y then
-            dot.image.Slot:SetPosition({X=p.X,Y=p.Y})
-            dot.x,dot.y=p.X,p.Y
-        end
-    end
-    for i=#points+1,#pool do
-        local dot=pool[i]
-        if dot.visible then dot.image:SetVisibility(1) dot.visible=false end
-    end
-end
-
-function UI:minimap(ctx,suspects,civilians,lock)
-    local panel=self.mapPanel
-    if not ctx then
-        if self.mapState then
-            if panel then panel.box:SetVisibility(1) end
-            self.mapState=nil
-        end
-        return
-    end
-    local map=minimap.sample(ctx,self,suspects,civilians,lock)
-    if not map then return end
-    if not panel then panel=mapPanel(self.layer) self.mapPanel=panel end
-    local scale=self.layout:GetViewportScale(ctx.pc)
-    local width=scale>0 and self.layout:GetViewportSize(ctx.pc).X/scale or 0
-    if width<=0 then panel.box:SetVisibility(1) return end
-    if panel.width~=width then
-        panel.slot:SetPosition({X=width-46,Y=34})
-        panel.width=width
-    end
-    panel.box:SetVisibility(3)
-    for i,pair in ipairs(map.lines) do
-        local part=panel.lines[i] or lineWidget(panel.area)
-        panel.lines[i]=part
-        segment(part,pair[1],pair[2],2,wallColor)
-    end
-    for i=#map.lines+1,#panel.lines do segment(panel.lines[i]) end
-    dots(panel.area,panel.trail,map.trail,true)
-    dots(panel.area,panel.pins,map.pins,false)
 end
 
 local function objective(layer)

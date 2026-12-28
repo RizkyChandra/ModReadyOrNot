@@ -9,12 +9,17 @@
 local M={}
 M.__index=M
 local root="/Script/ReadyOrNot."
+local cuffsClass=root.."Zipcuffs"
 local function valid(o) return o and o:IsValid() end
 local function number(v) return type(v)=="number" and v or nil end
 local function same(a,b)
     return valid(a) and valid(b) and a:GetAddress()==b:GetAddress()
 end
-local function name(o) return valid(o) and o:GetFName():ToString() or "" end
+local function name(o)
+    if not valid(o) or type(o.GetFName)~="function" then return "?" end
+    local label=o:GetFName():ToString()
+    return type(label)=="string" and label or "?"
+end
 
 -- Longer than any hold the game asks for.
 local HELD=60
@@ -141,7 +146,7 @@ function M:step(player,now)
                 operating=true
                 finish(item,"CurrentOperatingTime","MaxOperatingTime")
             end
-            if item:IsA(root.."Zipcuffs") then
+            if item:IsA(cuffsClass) then
                 cuffs=cuffs or item
                 present[item]=true
                 shorten(self,item)
@@ -174,10 +179,50 @@ function M:step(player,now)
     end
 end
 
--- The cuffs the officer carries. The game records them with the arrest.
+-- A crash inside a game function can take the log buffer with it, so the
+-- auto commands also note each step in a file of their own, closed before
+-- the call that follows it.
+M.log=true
+local function trail(msg)
+    print("[SoloKit] Auto   /   "..msg.."\n")
+    if not M.log then return end
+    pcall(function()
+        local dir=debug.getinfo(1,"S").source:match("@(.*)[\\/]") or ""
+        local file=io.open(dir.."../auto.log","a")
+        if file then file:write(os.date("%Y-%m-%d %H:%M:%S "),msg,"\n") file:close() end
+    end)
+end
+local function loose(list,available)
+    local n=0
+    for _,entry in ipairs(list) do
+        if valid(entry.actor) and available(entry.actor) then n=n+1 end
+    end
+    return n
+end
+-- Each step the game accepted, once, in the order it first worked.
+local function note(how,way)
+    if not how then return way end
+    return how:find(way,1,true) and how or how.." + "..way
+end
+
+-- Any pair of cuffs will do, the officer's own, a teammate's, or the
+-- class's own default object: the cuffs carry the class and the transform
+-- the game spawns the restraint with, so the arrest completion needs one.
 function M.handcuffs(player)
     for _,item in ipairs(carried(player)) do
-        if valid(item) and item:IsA(root.."Zipcuffs") then return item end
+        if valid(item) and item:IsA(cuffsClass) then return item end
+    end
+    local any
+    for _,item in ipairs(FindAllOf("Zipcuffs") or {}) do
+        if valid(item) then
+            if item.bInInventory==true or valid(item:GetOwner()) then return item end
+            any=any or item
+        end
+    end
+    if valid(any) then return any end
+    if StaticFindObject then
+        local default=StaticFindObject("/Script/ReadyOrNot.Default__Zipcuffs")
+        if valid(default) then return default end
     end
 end
 
@@ -192,62 +237,99 @@ end
 
 -- The game's own completion of an arrest for every surrendered character
 -- in list, without the paired animation, so the officer is never locked.
--- With bodies, the unconscious and dead ones are cuffed as well. Each
--- result is checked; a character that is still free gets the arrest
--- started first and the completion again. Returns how many were cuffed,
--- how many qualified, and the step that worked.
+-- With bodies, the unconscious and dead ones are cuffed as well, after
+-- the surrendered ones. Each result is checked; a character that is
+-- still free gets the arrest started first and the completion again.
+-- Returns how many were cuffed, how many qualified, and the step that worked.
 function M.arrest(player,cuffs,list,bodies)
-    local done,total,how=0,0,nil
+    -- Surrendered characters go first, so a body that refuses never holds them up.
+    local free,surrendered,downed={},0,0
     for _,a in ipairs(list) do
-        if valid(a) and not arrested(a) and (a:IsArrestedOrSurrendered()==true or bodies and down(a)) then
-            total=total+1
-            local way="ArrestComplete"
-            if valid(a.ArrestComplete) then a:ArrestComplete(player,cuffs) end
-            if not arrested(a) and valid(a.Arrest) then
-                a:Arrest(player)
-                if valid(a.ArrestComplete) then a:ArrestComplete(player,cuffs) end
-                way="Arrest, ArrestComplete"
+        if valid(a) and not arrested(a) then
+            if a:IsArrestedOrSurrendered()==true then
+                surrendered=surrendered+1
+                free[surrendered]=a
+            elseif bodies and down(a) then
+                downed=downed+1
+                free[#free+1]=a
             end
-            if arrested(a) then done=done+1 how=how or way end
         end
     end
+    local total=surrendered+downed
+    trail(string.format("Arrest   %d surrendered, %d downed",surrendered,downed))
+    local done,how=0,nil
+    for i,a in ipairs(free) do
+        local label=(i<=surrendered and "surrendered " or "downed ")..name(a)
+        local way="ArrestComplete"
+        trail(way.."   "..label)
+        if valid(a.ArrestComplete) then a:ArrestComplete(player,cuffs) end
+        if not arrested(a) and valid(a.Arrest) then
+            way="Arrest, ArrestComplete"
+            trail(way.."   "..label)
+            a:Arrest(player)
+            if valid(a.ArrestComplete) then a:ArrestComplete(player,cuffs) end
+        end
+        if arrested(a) then done=done+1 how=how or way end
+    end
+    trail(string.format("Arrest   %d of %d   %s",done,total,how or "refused"))
     return done,total,how
 end
 
 -- The game's own evidence pickup for every loose item in list, checked
--- with the eligibility the ESP and the recovery commands share. An item
--- that stays loose is collected as the pending evidence instead, and the
--- player controller's own command secures everything if items remain.
+-- with the eligibility the ESP and the recovery commands share. The
+-- character's pickup reports the collection to the component's collecting
+-- character, and the game crashes on a missing one, so the officer is set
+-- as that character first. An item the pickup leaves behind is collected
+-- as the pending evidence instead, and left as it was if that is refused
+-- too. The player controller's own command only runs when nothing else
+-- worked.
 function M.secure(ctx,list,available)
-    local player=ctx.player
-    local done,total,how=0,0,nil
+    local player,pc=ctx.player,ctx.pc
+    local total=loose(list,available)
+    trail(string.format("Evidence   %d loose",total))
+    local done,how=0,nil
     for _,entry in ipairs(list) do
         local a=entry.actor
-        if valid(a) and available(a) then
-            total=total+1
-            local way="PickupEvidence"
-            if valid(player.PickupEvidence) then player:PickupEvidence(a) end
-            if available(a) and valid(player.CollectPendingEvidence) then
-                player.PendingEvidence=a
-                player:CollectPendingEvidence()
-                player.PendingEvidence=nil
-                way="CollectPendingEvidence"
+        local ev=valid(a) and a.EvidenceComponent
+        -- A collection that runs is someone else's. A collecting character
+        -- left over from a cancelled hold does not block the pickup.
+        if valid(ev) and available(a) and ev:IsBeingCollected()~=true then
+            local before=valid(ev.CollectingCharacter) and ev.CollectingCharacter or nil
+            ev.CollectingCharacter=player
+            -- Only a pickup the game can report may run: the officer has to
+            -- be the collecting character after the write as well.
+            if not same(ev.CollectingCharacter,player) then
+                ev.CollectingCharacter=before
+                trail("refused   "..name(a).."   /   the officer could not be set as the collecting character")
+            else
+                ev.bIsBeingCollected=true
+                local label=name(a)
+                local way="PickupEvidence"
+                trail(way.."   "..label)
+                if valid(player.PickupEvidence) then player:PickupEvidence(a) end
+                if available(a) and valid(player.CollectPendingEvidence) then
+                    player.PendingEvidence=a
+                    way="CollectPendingEvidence"
+                    trail(way.."   "..label)
+                    player:CollectPendingEvidence()
+                    player.PendingEvidence=nil
+                end
+                if available(a) then
+                    ev.CollectingCharacter,ev.bIsBeingCollected=before,false
+                else
+                    done=done+1
+                    how=note(how,way)
+                end
             end
-            if not available(a) then done=done+1 how=how or way end
         end
     end
-    local pc=ctx.pc
-    if done<total and valid(pc) and valid(pc.SecureAllEvidence) then
+    if done==0 and total>0 and valid(pc) and valid(pc.SecureAllEvidence) then
+        trail("SecureAllEvidence")
         pc:SecureAllEvidence()
-        local left=0
-        for _,entry in ipairs(list) do
-            if valid(entry.actor) and available(entry.actor) then left=left+1 end
-        end
-        if left<total-done then
-            how=how and how.." + SecureAllEvidence" or "SecureAllEvidence"
-            done=total-left
-        end
+        done=total-loose(list,available)
+        if done>0 then how="SecureAllEvidence" end
     end
+    trail(string.format("Evidence   %d of %d   %s",done,total,how or "refused"))
     return done,total,how
 end
 
