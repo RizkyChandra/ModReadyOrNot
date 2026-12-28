@@ -25,6 +25,16 @@ for _,case in ipairs({{420,420,100},{210,420,50},{50,200,25},{0,200,0},
     npc.hp,npc.max=case[1],case[2]
     assert(esp.health(npc)==case[3])
 end
+-- Opacity falls linearly from full to 20% at the 150 m limit, then nothing.
+assert(esp.range==150 and esp.opacity(0)==1 and esp.opacity(75)==.6)
+assert(esp.opacity(150)==.2 and esp.opacity(151)==nil)
+-- Allies carry a plain state instead of the suspect readout.
+local mate={}
+function mate:IsDeadOrUnconscious() return self.down end
+function mate:IsIncapacitated() return false end
+assert(esp.allyStatus(mate)=="ALLY")
+mate.down=true
+assert(esp.allyStatus(mate)=="DOWN")
 
 -- Minimal UMG stand-in to check the same widget pool over successive frames.
 local obj = {}
@@ -40,6 +50,7 @@ obj.SetZOrder=noop
 obj.SetRenderTransformPivot=noop
 obj.SetColorAndOpacity=noop
 obj.SetAutoSize=noop
+function obj:SetRenderOpacity(v) self.opacity=v end
 obj.GetOuter=noop
 function obj:AddChildToCanvas(child)
     child.Slot=setmetatable({},obj)
@@ -105,6 +116,10 @@ for i=1,18 do data.joints[i]={X=500+3*i,Y=300+4*i} end
 hud:mark(1,data,1920,1080)
 local m=hud.markers[1]
 assert(m.title.value=="FEAR" and m.hp.Slot.size.Y==26)
+assert(m.box.opacity==1 and m.body.opacity==1,"A marker without distance data stays fully opaque")
+data.alpha=.6
+hud:mark(1,data,1920,1080)
+assert(m.box.opacity==.6 and m.body.opacity==.6,"Distance fades the label and the skeleton together")
 assert(m.title.Font.Size==9 and m.info.value=="12 m   100%")
 assert(#m.parts==17)
 assert(math.abs(m.parts[1].img.transform.Scale.X-5.6)<.01)
@@ -133,6 +148,10 @@ hud:mark(1,data,1920,1080)
 assert(m.weapon.visibility==1 and m.h==34 and m.slot.size.Y==34 and m.hp.Slot.size.Y==13)
 hud:mark(2,data,1920,1080)
 assert(math.abs(m.y-hud.markers[2].y)>=34)
+-- Allies draw in their own colour and keep a plain label.
+data.group,data.status=3,"ALLY"
+hud:mark(1,data,1920,1080)
+assert(m.title.value=="ALLY" and m.color.R==.45 and m.color.G==1 and m.color.B==.35)
 local point={X=500,Y=302}
 hud:objective(1,{name="Store Manager",soft=false},point,27,1920,1080)
 local goal=hud.objectives[1]
@@ -144,9 +163,11 @@ assert(goal.title.value=="SOFT    31 m" and goal.name.value=="Money Stash")
 local trap={trap=true,name="Door / Grenade"}
 local wire={{X=500,Y=301},{X=580,Y=305}}
 hud:hideAfter(0,1)
-hud:objective(1,trap,point,31,1920,1080,wire)
+hud:objective(1,trap,point,31,1920,1080,wire,.4)
 assert(goal.title.value=="TRAP    31 m" and goal.name.visibility==1 and goal.h==18)
 assert(goal.wire.img.angle and not goal.wire.hidden)
+assert(goal.box.opacity==.4 and goal.pin.opacity==.4 and goal.leader.img.opacity==.4)
+assert(goal.wire.img.opacity==.4 and goal.outline.img.opacity==.4,"A wire created later takes the marker's fade")
 hud:hideAfter(0,1)
 hud:objective(1,trap,point,0,1920,1080,wire)
 assert(goal.title.value=="TRAP    <1 m" and goal.name.visibility==3 and goal.h==34)
@@ -197,21 +218,42 @@ function FindAllOf(class)
     assert(class=="W_PermanentOverlay_C")
     return {owner}
 end
-local keys={"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
+local keys={"F5","F6","F7","F11","F8","F9","F10","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
 local state={open=true,row=4,zoneName="Chest",vitals=true,movement={speed=1},effects=require("effects").new()}
 for _,option in ipairs(state.effects.options) do keys[#keys+1]=option.key end
-local guestUI=UI.new(keys,{[4]=true,[12]=true,[17]=true,[19]=true,[20]=true})
+for _,key in ipairs({"NUM_FOUR","NUM_FIVE","NUM_SIX"}) do keys[#keys+1]=key end
+local guestLocks={[5]=true,[12]=true}
+for i,option in ipairs(state.effects.options) do guestLocks[13+i]=option.hostOnly end
+for i=24,26 do guestLocks[i]=true end
+local guestUI=UI.new(keys,guestLocks)
 guestUI:update(state)
 state.row,state.esp,state.minimap=1,true,true
 guestUI:update(state)
 assert(guestUI.rows[1].value.value=="ON" and guestUI.rows[11].value.value=="ON")
-for _,i in ipairs({4,12,17,19,20}) do assert(guestUI.rows[i].value.value=="HOST ONLY") end
+-- Teleports, surrender and disarm, rapid fire, supplies, the two health
+-- options, Instant Interactions and the three auto commands stay host-only.
+for _,i in ipairs({5,12,17,19,20,21,22,23,24,25,26}) do assert(guestUI.rows[i].value.value=="HOST ONLY",i) end
+for _,i in ipairs({4,14,15,16,18}) do assert(guestUI.rows[i].value.value=="OFF",i) end
+assert(guestUI.rows[4].key.value=="F11","Guests keep the aimbot options")
 local hostUI=UI.new(keys)
 hostUI:update(state)
-assert(hostUI.rows[4].value.value==">" and hostUI.rows[12].value.value=="OFF")
+assert(hostUI.rows[5].value.value==">" and hostUI.rows[12].value.value=="OFF")
 state.effects.utilities=true
+state.surrendered=true
 hostUI:update(state)
 assert(hostUI.rows[19].value.value=="OFF" and hostUI.rows[20].value.value=="ON")
+assert(hostUI.rows[4].value.value=="ON")
+assert(hostUI.rows[22].value.value=="OFF" and hostUI.rows[22].key.value=="NUM 0")
+assert(hostUI.rows[16].key.value=="F3" and hostUI.rows[7].key.value=="F10" and #hostUI.rows==26)
+assert(hostUI.rows[23].key.value=="NUM 3" and hostUI.rows[23].value.value=="OFF")
+-- The auto commands take no value and sit in their own group after the options.
+assert(hostUI.rows[24].key.value=="NUM 4" and hostUI.rows[25].key.value=="NUM 5" and hostUI.rows[26].key.value=="NUM 6")
+assert(hostUI.rows[24].value.value==">" and hostUI.rows[26].value.value==">")
+assert(hostUI.rows[24].value.Slot.position.Y-hostUI.rows[23].value.Slot.position.Y>33,"A break separates the commands from the options")
+assert(hostUI.menu.Slot.size.Y*.83+145<=1080)
+state.effects.god=true
+hostUI:update(state)
+assert(hostUI.rows[21].value.value=="OFF" and hostUI.rows[22].value.value=="ON")
 print("OK - guest menu restrictions survive selection changes and do not affect the host")
 
 local notice=UI.new()

@@ -196,3 +196,37 @@ grenade.TrapStatus=2
 ctx.now=2.5
 assert(#objectives.list(ctx,hud)==4)
 print("OK - live door traps, tripwires, world endpoints, hidden and spent traps")
+
+-- A report needs a prompt the game will actually offer to the local player.
+local function interact(allowed)
+    local c={bEnabled=true}
+    function c:IsValid() return true end
+    function c:IsInteractionEnabledForController(pc) return allowed and pc==ctx.pc end
+    return c
+end
+local silent=actor("ReportableActor",{tag="off",bReportableEnabled=true,ReportableName=text("Locked note"),
+    InteractableComponent=interact(true)})
+silent.InteractableComponent.bEnabled=false
+local withheld=actor("ReportableActor",{bReportableEnabled=true,ReportableName=text("Rival crew"),
+    InteractableComponent=interact(false)})
+actor("ReportableActor",{bReportableEnabled=true,ReportableName=text("Missing volume"),
+    InteractableComponent={IsValid=function() return false end}})
+local ready=actor("ReportableActor",{bReportableEnabled=true,ReportableName=text("Blood trail"),
+    InteractableComponent=interact(true)})
+task("ReportReportableByTag","Report the locked note",{ReportTag="off"})
+local casualty=actor("IncapacitatedHuman",{ReportInteractableComponent=interact(true)})
+casualty.ReportInteractableComponent.bEnabled=false
+local body=npc({dead=true,InteractableComponent=interact(true)})
+npc({dead=true,InteractableComponent=interact(false)})
+ctx.pc={}
+ctx.now=3
+result=objectives.list(ctx,hud)
+local reports,others=0,0
+for _,goal in ipairs(result) do
+    if goal.report then
+        reports=reports+1
+        assert(goal.actor==ready or goal.actor==body,"Only offered reports are listed")
+    else others=others+1 end
+end
+assert(reports==2 and others==4,"Silent, withheld and broken interactions are skipped")
+print("OK - reports appear only while the game offers their interaction to the local player")

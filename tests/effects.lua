@@ -19,15 +19,24 @@ end
 local function entry(name,enabled)
     return {EffectName={ToString=function() return name end},bEnabled=enabled}
 end
+-- The component lists its effects by name. F3 suppresses flashbang, toxic gas
+-- and injury; other entries such as CS gas stay as the game set them.
 local function post()
     local radio,flash=entry("Radio Flash",true),entry("Flashbang",true)
     flash.PostProcesses={entry("Flash",true),entry("Burn",false)}
     flash.bStarted=true
-    local pp=object({PostProcessEffects={radio,flash},stops=0})
+    local toxic,gas=entry("ToxicGas",true),entry("Gas",true)
+    toxic.bStarted=true
+    toxic.PostProcesses={entry("Toxic",true)}
+    local injury=entry("Injury",true)
+    injury.PostProcesses={entry("Blur",true),entry("Vignette",false)}
+    local pp=object({PostProcessEffects={radio,flash,injury,gas,toxic},stops=0})
     function pp:StopFlashbangEffect() self.stops=self.stops+1 flash.bStarted=false end
-    return pp,radio,flash
+    function pp:StopToxicGasEffect() self.stops=self.stops+1 toxic.bStarted=false end
+    function pp:StopInjuryEffects() self.stops=self.stops+1 end
+    return pp,radio,flash,toxic,injury,gas
 end
-local pp,radio,flash=post()
+local pp,radio,flash,toxic,injury,gas=post()
 local rifle,pistol=gun(.075),gun(.10)
 local player={PlayerPostProcessingComp=pp,active=rifle}
 function player:GetEquippedWeapon() return self.active end
@@ -49,7 +58,9 @@ toggle(1)
 toggle(3)
 toggle(4)
 for i=1,144 do effects:step(player) end
-assert(pp.stops==1 and not flash.bStarted and not flash.bEnabled)
+assert(pp.stops==2 and not flash.bStarted and not flash.bEnabled)
+assert(not toxic.bStarted and not toxic.bEnabled and not injury.bEnabled)
+assert(not injury.PostProcesses[1].bEnabled and gas.bEnabled)
 assert(radio.bEnabled and not flash.PostProcesses[1].bEnabled)
 assert(rifle.FireRate==.0375 and rifle.RefireDelay==.01)
 player.active=pistol
@@ -61,12 +72,14 @@ player.active=nil
 effects:step(player)
 assert(pistol.FireRate==.10 and pistol.RecoilPattern[1].Pitch==1.5 and not flash.bEnabled)
 
-local pp2,_,flash2=post()
+local pp2,_,flash2,toxic2,injury2,gas2=post()
 player.PlayerPostProcessingComp=pp2
 player.active=gun(.15)
 player.active.tool=true
 effects:step(player)
 assert(flash.bEnabled and flash.PostProcesses[1].bEnabled and not flash.PostProcesses[2].bEnabled)
+assert(toxic.bEnabled and injury.bEnabled and injury.PostProcesses[1].bEnabled)
+assert(not toxic2.bEnabled and not injury2.bEnabled and not injury2.PostProcesses[1].bEnabled and gas2.bEnabled)
 assert(not flash2.bEnabled and player.active.FireRate==.15)
 player.active=rifle
 effects:step(player)
@@ -76,6 +89,9 @@ rifle.RecoilFireStrengthFirst=9
 effects:reset()
 assert(rifle.RecoilFireStrengthFirst==9 and rifle.RecoilFireStrength==6)
 assert(rifle.FireRate==.075 and flash2.bEnabled and not flash2.PostProcesses[2].bEnabled)
+-- A layer the game had already disabled stays disabled after the toggle.
+assert(toxic2.bEnabled and injury2.bEnabled and injury2.PostProcesses[1].bEnabled)
+assert(not injury2.PostProcesses[2].bEnabled and gas2.bEnabled and pp2.stops==2)
 for _,opt in ipairs(effects.options) do assert(not effects[opt.id]) end
 toggle(2)
 rifle.destroyed=true
@@ -138,3 +154,73 @@ shake.Scale=.7
 effects:reset()
 assert(idle.Scale==.8 and shake.Scale==.7 and not effects.steady and not effects.sway)
 print("OK - No Sway isolates first-person idle and shake, restores on swap and respects external changes")
+
+-- Infinite Health still takes the hit: each pool is refilled the frame it
+-- drops, and the component's unlimited flag is saved and put back. God mode
+-- is the character's own flag. Both follow a new pawn and restore on reset.
+local function officer(god,unlimited)
+    local health=object({hp=100,max=100,unlimited=unlimited or false,limbs={},refills=0,full=0})
+    for i=1,5 do health.limbs[i]={hp=100} end
+    function health:IsLimbFullHealth(limb) return self.limbs[limb].hp>=100 end
+    function health:SetCurrentLimbHealthToMax(limb) self.limbs[limb].hp=100 self.full=self.full+1 end
+    function health:IsUnlimitedResourceEnabled() return self.unlimited end
+    function health:SetUnlimitedResource(on) self.unlimited=on end
+    function health:SetCurrentResourceToMax() self.refills=self.refills+1 self.hp=self.max end
+    local pawn=object({bGodMode=god,health=health})
+    function pawn:GetCurrentHealth() return self.health.hp end
+    function pawn:GetMaxHealth() return self.health.max end
+    function pawn:GetHealthComponent() return self.health end
+    return pawn,health
+end
+local function use(id,pawn)
+    for i,opt in ipairs(effects.options) do if opt.id==id then effects:toggle(i) end end
+    effects:step(pawn)
+end
+local pawn,health=officer(false,false)
+use("health",pawn)
+assert(effects.health and health.unlimited)
+health.hp,health.limbs[3].hp=40,20
+effects:step(pawn)
+assert(health.hp==100 and health.limbs[3].hp==100 and health.refills==1 and health.full==1)
+effects:step(pawn)
+assert(health.refills==1 and health.full==1,"Full pools must not be rewritten every frame")
+use("health",pawn)
+assert(not effects.health and not health.unlimited and not effects.unlimited)
+health.hp=50
+effects:step(pawn)
+assert(health.hp==50,"Damage counts again once the option is off")
+-- A flag that was already on before the option is left as it was.
+local other,otherHealth=officer(false,true)
+use("health",other)
+use("health",other)
+assert(otherHealth.unlimited)
+use("god",pawn)
+assert(effects.god and pawn.bGodMode)
+pawn.bGodMode=false
+effects:step(pawn)
+assert(pawn.bGodMode,"God mode is enforced every frame")
+use("god",pawn)
+assert(not effects.god and not pawn.bGodMode and not effects.god_state)
+use("god",other)
+use("god",other)
+assert(other.bGodMode==false)
+-- A replacement pawn must not inherit either option, and reset restores both.
+use("god",pawn)
+use("health",pawn)
+local veteran,veteranHealth=officer(true,false)
+effects:step(veteran)
+assert(not pawn.bGodMode and not health.unlimited)
+assert(veteran.bGodMode and veteranHealth.unlimited)
+effects:reset()
+assert(veteran.bGodMode and not veteranHealth.unlimited)
+assert(not effects.god_state and not effects.unlimited and not effects.god and not effects.health)
+-- A game update that drops either API leaves the option inert, not an error.
+local bare=object({})
+use("health",bare)
+use("god",bare)
+effects:step(bare)
+assert(effects.health and effects.god)
+use("health",bare)
+use("god",bare)
+assert(not effects.health and not effects.god and not effects.unlimited and not effects.god_state)
+print("OK - Infinite Health refills every pool without blocking damage, God Mode restores its flag, both follow the pawn")

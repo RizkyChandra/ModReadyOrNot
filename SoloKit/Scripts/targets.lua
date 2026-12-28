@@ -16,11 +16,24 @@ function M.active(a)
 end
 
 function M.list(ctx, group)
+    if group == 3 then return M.allies(ctx) end
     local list = {}
     for _,a in ipairs(FindAllOf(groups[group]) or {}) do
         if valid(a) and a:GetWorld():GetAddress() == ctx.world:GetAddress()
             and not a:IsPlayerControlled() and M.active(a)
             and ((group == 1 and a:IsSuspect()) or (group == 2 and a:IsCivilian())) then
+            list[#list+1] = a
+        end
+    end
+    return list
+end
+
+-- SWAT teammates and co-op officers, including downed ones so they can be
+-- found for a revive. The game's own team decides who counts as an ally.
+function M.allies(ctx)
+    local list = {}
+    for _,a in ipairs(actors(ctx,"ReadyOrNotCharacter")) do
+        if not a:IsLocallyControlled() and not a.bHidden and a.IsOnSWATTeam and a:IsOnSWATTeam() then
             list[#list+1] = a
         end
     end
@@ -54,13 +67,14 @@ end
 
 -- Check the current lock first, then work outwards from the reticle.
 -- Only trace candidates inside the cone, stopping at the first usable path.
-function M.aim(ctx, suspects, zone, lock, degrees)
+-- Surrendered suspects drop out unless the player opts them back in.
+function M.aim(ctx, suspects, zone, lock, degrees, surrendered)
     local start = ctx.cam:GetCameraLocation()
     local dir = ctx.math:GetForwardVector(ctx.cam:GetCameraRotation())
     local cutoff = math.cos(math.rad(degrees))
     local candidates={}
     for _,a in ipairs(suspects) do
-        if M.active(a) and not a:IsArrestedOrSurrendered() then
+        if M.active(a) and (surrendered or not a:IsArrestedOrSurrendered()) then
             local point = M.point(a,zone)
             if point then
                 local x,y,z = point.X-start.X, point.Y-start.Y, point.Z-start.Z
@@ -88,7 +102,7 @@ function M.aim(ctx, suspects, zone, lock, degrees)
     return nil,nearest
 end
 
--- F9 and F11 include unconscious, incapacitated and dead suspects.
+-- F9 and the disarm half of F10 include unconscious, incapacitated and dead suspects.
 -- IsArrested() can be false for an already cuffed body.
 local function uncuffedSuspects(ctx)
     local list = {}
@@ -102,6 +116,7 @@ local function uncuffedSuspects(ctx)
     end
     return list
 end
+M.uncuffed = uncuffedSuspects
 
 function M.disarm(ctx)
     local dropped,armed,unknown = 0,0,0

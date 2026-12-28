@@ -104,6 +104,7 @@ local function evaluate(parts,weapon)
 end
 
 function M.check(ctx,start,point,target)
+    local camera=start
     local weapon=ctx.player:GetEquippedWeapon()
     if valid(weapon) and valid(weapon.BulletSpawn) then
         start=weapon.BulletSpawn:K2_GetComponentLocation()
@@ -114,8 +115,17 @@ function M.check(ctx,start,point,target)
     scan(ctx,start,point,ignore,length,false,parts)
     scan(ctx,point,start,ignore,length,true,parts)
     local walls,status=evaluate(parts,weapon)
-    return {walls=walls,status=status,canAim=status=="CLEAR" or status=="EST. PASS",
-            meters=math.floor(length/100+.5)}
+    -- A lock needs a clear line of sight. Cover the ammunition could cross is
+    -- reported, never aimed at, and the camera must see the point as well: a
+    -- muzzle pushed through a thin wall can be clear while the officer is not.
+    local clear=status=="CLEAR"
+    if clear then
+        local view={}
+        scan(ctx,camera,point,ignore,distance(camera,point),false,view)
+        if view.person then status,walls,clear="NPC IN LINE",0,false
+        elseif #view>0 or view.unknown then status,walls,clear="NO LINE OF SIGHT",#view,false end
+    end
+    return {walls=walls,status=status,canAim=clear,meters=math.floor(length/100+.5)}
 end
 
 return M

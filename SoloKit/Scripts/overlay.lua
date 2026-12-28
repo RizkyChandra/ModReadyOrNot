@@ -47,20 +47,31 @@ local function text(parent, str, x,y, size,c, align)
     return o
 end
 
-local labels = {"ESP", "Aimbot", "Aim point", "Teleport all civilians", "Teleport all suspects",
-                "Force all to surrender", "Disarm All Suspects", "Teleport All Weapons", "Teleport All Contraband",
+local labels = {"ESP", "Aimbot", "Aim point", "Target surrendered suspects",
+                "Teleport all civilians", "Teleport all suspects",
+                "Force surrender and disarm", "Teleport All Weapons", "Teleport All Contraband",
                 "Player HUD", "Minimap", "Noclip", "Speed boost"}
 local effectOptions=require("effects").options
 local effectOffset=#labels
-local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK",NUM_ONE="NUM 1",NUM_TWO="NUM 2"}
+local keyNames={PAGE_UP="PGUP",PAGE_DOWN="PGDN",SCROLL_LOCK="SCRLK",NUM_ONE="NUM 1",NUM_TWO="NUM 2",
+                NUM_SEVEN="NUM 7",NUM_ZERO="NUM 0",NUM_THREE="NUM 3",NUM_FOUR="NUM 4",NUM_FIVE="NUM 5",
+                NUM_SIX="NUM 6"}
+local breaks={[5]=true,[8]=true,[10]=true,[effectOffset+1]=true}
 for i,opt in ipairs(effectOptions) do
     labels[effectOffset+i]=opt.label
 end
-local breaks={[4]=true,[8]=true,[10]=true,[effectOffset+1]=true}
+-- The one-shot commands follow the options. They show an arrow like the
+-- teleport rows and take no value.
+for _,label in ipairs({"Auto arrest surrendered suspects", "Auto arrest surrendered civilians",
+                       "Auto secure evidence"}) do
+    labels[#labels+1]=label
+end
+breaks[#labels-2]=true
 local function panel(layer,shortcuts,guestLocks)
     local menu = widget(layer,"CanvasPanel")
-    local rowHeight=39
-    local height=144+rowHeight*#labels+4*18
+    local rowHeight=33 -- every row at this height and scale still fits a 1080p screen
+    local height=144+rowHeight*#labels
+    for _ in pairs(breaks) do height=height+18 end
     place(layer,menu,46,145,460,height,10)
     menu:SetRenderTransformPivot({X=0,Y=0})
     menu:SetRenderScale({X=.83,Y=.83})
@@ -78,8 +89,8 @@ local function panel(layer,shortcuts,guestLocks)
             rect(menu,24,y-12,412,1,line)
             y=y+18
         end
-        local bg = rect(menu,12,y-18,436,36,active)
-        local bar = rect(menu,12,y-18,4,36,mint)
+        local bg = rect(menu,12,y-16,436,32,active)
+        local bar = rect(menu,12,y-16,4,32,mint)
         local key = text(menu,keyNames[shortcuts[i]] or shortcuts[i],28,y,14,mint)
         local locked = guestLocks and guestLocks[i]
         text(menu,label,97,y,17,locked and muted or white)
@@ -130,6 +141,7 @@ function UI:update(state)
     self.menu:SetVisibility(state.open and 3 or 1)
     if not state.open then return end
     local values = {state.esp and "ON" or "OFF", state.aim and "ON" or "OFF", state.zoneName,
+                    [4]=state.surrendered and "ON" or "OFF",
                     [10]=state.vitals and "ON" or "OFF", [11]=state.minimap and "ON" or "OFF",
                     [12]=state.movement.flight and "ON" or "OFF",
                     [13]=state.movement.speed>1 and state.movement.speed.."x" or "OFF"}
@@ -248,6 +260,7 @@ end
 
 local tagWidth,tagHeight = 122,34
 local healthy = color(.16,.95,.42)
+local ally = color(.45,1,.35)
 local nearBlack = color(.003,.006,.008,.91)
 local function lineWidget(parent)
     local img = widget(parent,"Image")
@@ -282,6 +295,14 @@ local function segment(part,a,b,thickness,c)
     part.img:SetRenderTransform(t)
 end
 
+-- Distance fades a whole marker through its own widgets. Opacity moves in
+-- steps, so Slate is touched only when the value actually changes.
+local function fade(m,alpha)
+    if m.alpha==alpha then return end
+    m.alpha=alpha
+    for _,w in ipairs(m.fade) do w:SetRenderOpacity(alpha) end
+end
+
 -- Each slot owns a skeletal overlay and a separate higher layer for text.
 -- Reuse all Slate widgets across frames and when a different NPC enters view.
 local function marker(layer)
@@ -301,7 +322,7 @@ local function marker(layer)
     local title = text(box,"",65,9,9,white,.5)
     local info = text(box,"",65,25,9,white,.5)
     return {box=box,slot=slot,body=body,parts=parts,leader=leader,bg=bg,track=track,h=tagHeight,
-            hp=hp,title=title,info=info,visible=true}
+            hp=hp,title=title,info=info,visible=true,fade={box,body}}
 end
 
 -- Only surrendered suspects need the third line. Slots are reused across
@@ -360,6 +381,7 @@ end
 
 local function npcColor(group,surrendered,locked)
     if group==2 then return cyan end
+    if group==3 then return ally end
     return locked and mint or surrendered and sand or red
 end
 
@@ -371,6 +393,7 @@ function UI:mark(index,data,width,height)
         m.body:SetVisibility(3)
         m.visible=true
     end
+    fade(m,data.alpha or 1)
     local c = npcColor(data.group,data.status=="SURRENDER",data.locked)
     if m.status~=data.status or m.color~=c then
         m.title:SetText(FText(data.status))
@@ -517,14 +540,19 @@ local function objective(layer)
     local pin = rect(layer,0,0,7,7,gold)
     pin.Slot:SetAlignment({X=.5,Y=.5})
     pin:SetRenderTransformAngle(45)
+    local leader=lineWidget(layer)
     return {box=box,slot=slot,bg=bg,bar=bar,title=title,name=name,pin=pin,
-            leader=lineWidget(layer),visible=true}
+            leader=leader,visible=true,fade={box,pin,leader.img}}
 end
 
 local function drawWire(layer,m,wire)
     if wire and not m.wire then
         m.outline=lineWidget(layer)
         m.wire=lineWidget(layer)
+        -- Wire widgets arrive after the marker; give them its current fade.
+        m.fade[#m.fade+1],m.fade[#m.fade+2]=m.outline.img,m.wire.img
+        m.outline.img:SetRenderOpacity(m.alpha or 1)
+        m.wire.img:SetRenderOpacity(m.alpha or 1)
     end
     if not m.wire then return end
     local a,b=wire and wire[1],wire and wire[2]
@@ -532,7 +560,7 @@ local function drawWire(layer,m,wire)
     segment(m.wire,a,b,3,orange)
 end
 
-function UI:objective(index,goal,point,meters,width,height,wire)
+function UI:objective(index,goal,point,meters,width,height,wire,alpha)
     local m=self.objectives[index]
     if not m then m=objective(self.layer) self.objectives[index]=m end
     if not m.visible then
@@ -541,6 +569,7 @@ function UI:objective(index,goal,point,meters,width,height,wire)
         m.visible=true
     end
     drawWire(self.layer,m,wire)
+    fade(m,alpha or 1)
     local kind,c=goalStyle(goal)
     if goal.evidence and goal.soft~=nil then kind=kind.." / EVIDENCE" end
     if m.color~=c then

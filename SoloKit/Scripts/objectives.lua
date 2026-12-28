@@ -42,8 +42,20 @@ local function trapMarker(a)
     return marker
 end
 
-local function pendingReport(a)
+-- A report needs the game's own interaction prompt. Skip a reportable whose
+-- interaction is switched off or withheld from the local player. A missing
+-- component or call (a game update) leaves the marker alone.
+local function interactable(component,pc)
+    if component==nil then return true end
+    if not valid(component) then return false end
+    if component.bEnabled==false then return false end
+    local enabled=component.IsInteractionEnabledForController
+    return not enabled or enabled(component,pc)
+end
+
+local function pendingReport(a,pc,component)
     return not a.bHidden and valid(a.RootComponent) and not a.bHasBeenReported and a:CanReportNow()
+        and interactable(component,pc)
 end
 
 -- Characters can be reported automatically by the squad, independently of
@@ -56,7 +68,7 @@ local function bodyName(a)
     return "Report "..who
 end
 
-local function collectReports(pool,list,seen,linked)
+local function collectReports(pool,list,seen,linked,pc)
     local function add(a,name,mesh,bone)
         local id=a:GetAddress()
         if seen[id] then return end
@@ -66,7 +78,7 @@ local function collectReports(pool,list,seen,linked)
     -- Task-linked props keep their MAIN / SOFT label, including when several
     -- interaction points share a tag. A finished task must not reappear.
     for _,a in ipairs(pool("ReportableActor")) do
-        if not linked[a:GetAddress()] and a.bReportableEnabled and pendingReport(a) then
+        if not linked[a:GetAddress()] and a.bReportableEnabled and pendingReport(a,pc,a.InteractableComponent) then
             local name=a.ReportableName and a.ReportableName:ToString() or ""
             add(a,name~="" and shorten(name) or "Report to TOC")
         end
@@ -75,13 +87,13 @@ local function collectReports(pool,list,seen,linked)
     -- interaction across an entire group.
     for _,person in ipairs(pool("IncapacitatedHuman")) do
         local a=person.bIsInGroup and valid(person.MasterHumanInGroup) and person.MasterHumanInGroup or person
-        if pendingReport(a) and not a:HasBeenReported() then
+        if pendingReport(a,pc,a.ReportInteractableComponent) and not a:HasBeenReported() then
             local name=a.bIsInGroup and "Casualty group" or a.bIsDead and "Dead body" or "Incapacitated"
             add(a,name,a.ReportInteractableComponent)
         end
     end
     for _,a in ipairs(pool("CyberneticCharacter")) do
-        if not a:IsPlayerControlled() and pendingReport(a) and not a:HasBeenReported() then
+        if not a:IsPlayerControlled() and pendingReport(a,pc,a.InteractableComponent) and not a:HasBeenReported() then
             local mesh=a.Mesh
             local pelvis=valid(mesh) and FName("pelvis")
             if pelvis and mesh:GetBoneIndex(pelvis)>=0 then
@@ -114,7 +126,7 @@ local function collect(ctx)
             for _,a in ipairs(pool("ReportableActor")) do
                 if a:ActorHasTag(task.ReportTag) then
                     linked[a:GetAddress()]=true
-                    if active and a.bReportableEnabled and pendingReport(a) then add(task,a,"report") end
+                    if active and a.bReportableEnabled and pendingReport(a,ctx.pc,a.InteractableComponent) then add(task,a,"report") end
                 end
             end
         elseif active then
@@ -133,7 +145,7 @@ local function collect(ctx)
             end
         end
     end
-    collectReports(pool,list,seen,linked)
+    collectReports(pool,list,seen,linked,ctx.pc)
     -- Most loose evidence has no PickupEvidenceByTag objective. A tagged
     -- pickup keeps its mission label and gets just one pin.
     for _,item in ipairs(evidence) do

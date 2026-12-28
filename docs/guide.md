@@ -13,23 +13,26 @@ If you joined a public or Friends Only co-op lobby, check [guest controls](../RE
 - [Recovering evidence](#recovering-evidence)
 - [Player HUD](#player-hud)
 - [Ammunition and utilities](#ammunition-and-utilities)
+- [Infinite Health and God Mode](#infinite-health-and-god-mode)
+- [Instant interactions](#instant-interactions)
+- [Auto arrest and auto secure](#auto-arrest-and-auto-secure)
 - [Weapon and flashbang controls](#weapon-and-flashbang-controls)
-- [Aiming through cover](#aiming-through-cover)
+- [Aimbot and cover](#aimbot-and-cover)
 - [Movement](#movement)
 
 ## Mission controls
 
 For a group surrender, stand in the open and press **F10 before F9**. Active suspects can attack immediately after teleporting. Press F8 to bring civilians over. Some NPCs may stand up again after a teleport. Let their animation finish, press F10 again, and restrain them.
 
-Press **F11** to make uncuffed suspects drop their weapons as evidence, including hidden guns and knives. It works before or after surrender and with ESP off. Civilians, officers, players and anyone already being restrained are skipped. The count shows how many armed suspects were confirmed disarmed. An **unchecked** count means some inventories could not be read.
+Press **F10** to order every conscious, unrestrained civilian and suspect to surrender and to make every uncuffed suspect drop their weapons as evidence, including hidden guns and knives. The disarm also covers downed and dead suspects who are not cuffed, and it works before or after surrender and with ESP off. Civilians, officers, players and anyone already being restrained are skipped. The notification shows how many surrendered and how many armed suspects were confirmed disarmed. An **unchecked** count means some inventories could not be read.
 
-To deal with hidden weapons after a surrender, press **F10**, wait for the surrender animation, then press **F11**. Check **F5** for **UNARMED** and use **Home** to bring loose weapons to you. F11 runs once per press. Use it again if a suspect picks up a weapon.
+To deal with hidden weapons, press **F10**, wait for the surrender animation, then check **F5** for **UNARMED** and use **Home** to bring loose weapons to you. F10 runs once per press. Use it again if a suspect picks up a weapon.
 
 ![Disarm All Suspects selected and UNARMED labels in Quick Play](images/disarm-suspects.png)
 
 **F9** includes active and surrendered suspects as well as bodies that still need cuffs. It preserves their current condition and leaves anyone already cuffed or being restrained in place. Move close to a body and hold **F** when the restraint prompt appears. Bodies need extra room, so try an open area if the teleport count is low.
 
-**F8** and **F10** still apply only to conscious, unrestrained NPCs. Try Quick Play before using commands in Commander mode because they affect the mission.
+**F8** and the surrender half of **F10** still apply only to conscious, unrestrained NPCs. The disarm half also covers downed and dead suspects who are not cuffed. Try Quick Play before using commands in Commander mode because they affect the mission.
 
 ## Minimap
 
@@ -52,10 +55,12 @@ The map hides markers more than 2.25 meters above or below you. Stairs and uneve
 Press **F5** to turn ESP on or off. It starts off.
 
 - Blue skeletons identify civilians. Red skeletons identify suspects. A surrendered suspect turns yellow. A green skeleton and **LOCK** identify the current aim target.
+- Lime skeletons identify allies: SWAT teammates and co-op officers. Their label reads **ALLY**, or **DOWN** when they need a revive. Downed allies stay on the overlay so you can find them.
 - The top line reports the NPC's current state. **FEAR** reflects the game's afraid expression. **FAKE SURRENDER** appears while the game flags an active fake surrender. **SURRENDER** indicates the NPC has surrendered. The overlay prioritizes surrender over facial expressions.
 - For suspects in **SURRENDER** or **FAKE SURRENDER**, red **ARMED** means they still carry a weapon, including a concealed gun or knife. Mint **UNARMED** means their inventory contains no weapons. Dropped weapons do not count. If the inventory is incomplete and no weapon can be confirmed, the label stays hidden. Guests only see positive **ARMED** readings because the host may omit inventory data.
 - The bottom line shows distance in meters and percentage of maximum HP. The vertical bar fills from the bottom and changes from green to amber at 55% and red at 25%. A missing health reading appears as `--`.
 - Skeletons sample 18 joints on the head, spine, arms, and legs every game frame. More NPCs in view can lower the frame rate. Missing joints can leave gaps. Labels shift when NPCs stand close together. A line connects each label to its NPC.
+- Nothing is drawn beyond **150 meters**. Every marker, NPC or objective, fades with distance from full opacity to 20% at that limit and disappears beyond it.
 
 ![One unarmed and two armed suspects with their hands up in Quick Play](images/surrender-esp.png)
 
@@ -63,7 +68,7 @@ Press **F5** to turn ESP on or off. It starts off.
 
 Press **F5** to show objectives with the NPC overlay. Gold **MAIN** markers identify mission targets. Purple **SOFT** markers identify optional reports. Each diamond points to the target. The label gives the task or object name and distance in meters.
 
-Pink **UNREPORTED** markers identify other objects and casualties you can report to TOC. These include people already down when you arrive and NPCs who collapse during the mission. A group with one shared interaction gets one marker. Reports linked to active objectives keep their **MAIN** or **SOFT** marker.
+Pink **UNREPORTED** markers identify other objects and casualties you can report to TOC. These include people already down when you arrive and NPCs who collapse during the mission. A group with one shared interaction gets one marker. Reports linked to active objectives keep their **MAIN** or **SOFT** marker. A reportable gets a marker only while the game offers its report prompt, so a report that is switched off or withheld from you is not shown.
 
 Aim at the target and press **F** when prompted. The marker disappears when the game records the report, including reports from your squad. Report status is independent of handcuffs. A reported suspect may still need to be restrained.
 
@@ -118,33 +123,72 @@ In singleplayer or as the co-op host, press **Numpad 1** and **Numpad 2** to tog
 
 Turning either option off resumes normal consumption. You keep the rounds and replacement items already supplied. Both options reset on death, a change of character or a map change.
 
+## Infinite Health and God Mode
+
+In singleplayer or as the co-op host, press **Numpad 7** or **Numpad 0** to toggle these options independently. Both start off and affect only your officer. They write to the officer that the host owns, so guests see **HOST ONLY**. If your keyboard lacks a number pad, press **Insert**, select the option with the arrow keys and press **Enter**.
+
+- **Infinite Health** (Numpad 7) keeps your health from staying down while every hit still lands. Hit reactions, blood and injury feedback play as usual. Each frame the option refills your health and the limb pools that drive limping, aim and bleeding. It also turns on the health component's own unlimited flag so the count stops dropping in the first place. The HP strip and the game's health bar stay full.
+- **God Mode** (Numpad 0) sets the game's own god mode flag on your officer. Damage is stopped before it is applied, so hits leave you uninjured.
+
+Turning **Infinite Health** off returns the unlimited flag to its previous setting, and health drops normally again. Turning **God Mode** off restores the flag. Both options reset on death, a change of character or a map change.
+
+## Instant interactions
+
+In singleplayer or as the co-op host, press **Numpad 3** to toggle **Instant Interactions**. It starts off, affects only your officer, and resets on death, a change of character or a map change. It moves timers on the officer, on the officer's items and on the object being used, so guests see **HOST ONLY**. If your keyboard lacks a number pad, press **Insert**, select the option with the arrow keys and press **Enter**.
+
+With the option on, hold **F** only for a moment instead of waiting for each progress ring. Each frame the option moves the game's own progress clock for the action to its limit, or speeds up the animation the action waits for. The game then completes the action as usual, so scoring and objectives are unchanged.
+
+- **Held prompts** such as reporting to TOC may use one hold clock on the officer. The option pushes it past the required time while **F** is held.
+- **Lockpicking and the multitool** count up to the tool's operating time, including cutting a trap wire. The option finishes the count while the tool is in use.
+- **Restraining a suspect or civilian** holds for the handcuffs' own arrest time, and then a paired cuffing animation runs on your officer and the target. The option shortens the hold, finishes the confirm time a body waits on, and plays both animations about ten times faster, so the cuffs are applied within a fraction of a second. The game then keeps your officer from moving, aiming and acting for about three and a half seconds while it closes the interaction on its own clock. That pause is not an animation, so the option cannot shorten it. Use [Auto arrest](#auto-arrest-and-auto-secure) to skip the whole exchange.
+- **Securing evidence** keeps its normal time. The game counts that hold somewhere the option cannot reach, and it cancels the collection when you release **F** early. Use [Auto secure evidence](#auto-arrest-and-auto-secure) instead.
+
+The game holsters your weapon before an interaction and draws it again afterwards. Only the holster plays faster while **F** is held. The evidence animations keep their pace, the draw keeps its normal speed, and neither blocks you.
+
+Turning the option off puts the arrest time back. The game writes that time again when an arrest begins, and the option shortens it again. Handcuffs that stay out of your inventory for two seconds get their time back.
+
+Doors keep their own controls. Tapping **F** opens a door and holding **F** pushes it slowly, so the option leaves the hold clock alone while a door is in front of you. Lockpicking that door still finishes at once because it runs on the tool. Other animations and actions with their own timers take their normal time.
+
+## Auto arrest and auto secure
+
+In singleplayer or as the co-op host, three commands finish the game's own arrest and evidence pickup for the whole map at once. Each runs the completion the game uses itself, without the held interaction and its animation, so your officer is never locked in place. They change nothing for NPCs that have not surrendered or for items that are not loose evidence, and guests see **HOST ONLY**.
+
+- **Numpad 4** cuffs every surrendered suspect, and every unconscious or dead suspect who still needs cuffs. You need handcuffs in your inventory.
+- **Numpad 5** cuffs every surrendered civilian.
+- **Numpad 6** secures every loose item that the ESP marks as evidence, wherever it lies.
+
+Each command runs once per press and reports its count, for example `Suspects / Arrested 4 of 4`. A quick run is **F10** to make everyone surrender and drop their weapons, then **Numpad 4** and **Numpad 5** to cuff them and **Numpad 6** to secure the evidence. The log notes which game step accepted each command. Like the other commands, these change the mission, so try Quick Play before Commander mode.
+
 ## Weapon and flashbang controls
 
 All five toggles start off. They work independently and reset on death, character replacement, map changes or leaving an eligible session. Switching weapons restores the previous weapon's original settings and applies the active options to your next supported firearm.
 
 - **F1 · Remove Recoil** stops the firing pattern from pulling your aim upward or sideways. The weapon's spread and the game's other camera effects still apply.
 - **F2 · Remove Knockback** stops the first-person gun model from kicking backward as you fire. Incoming hits still affect your character.
-- **F3 · No Flash Effect** suppresses the local flashbang screen effects. The stun timer, sound and effects on other characters still apply.
+- **F3 · No Flash / Toxic / Hurt FX** suppresses the local flashbang, toxic gas and injury screen effects, including an effect that is already running when you turn it on. Stun timers, sound, damage and effects on other characters still apply. CS gas, Taser, pepper spray and stinger effects keep their own settings.
 - **F4 · Rapid Fire** halves the firing interval and refire delay. Actual cadence depends on frame timing and weapon mechanics. Semi-automatic weapons still need a trigger press for each shot.
 - **Scroll Lock · No Sway** steadies the weapon at rest by disabling the first-person idle and hand-shake animations. Movement, aiming input, spread, recoil and weapon kick keep their own settings. On keyboards without Scroll Lock, press **Insert**, select **No Sway** and press **Enter**.
 
-## Aiming through cover
+## Aimbot and cover
 
-The aimbot starts off and defaults to Chest. It tracks an eligible suspect within 18° of your aim. It releases the lock when the suspect surrenders, leaves the cone, or the shot path no longer qualifies. It excludes SWAT and other players.
+The aimbot starts off and defaults to Chest. It tracks an eligible suspect within 18° of your aim. It releases the lock when the suspect surrenders (unless **F11** is on), leaves the cone, or is no longer in a clear line of sight. It excludes SWAT and other players.
+
+**F11 · Target surrendered suspects** starts off. Turn it on to keep surrendered suspects eligible for the lock, including suspects in a fake surrender. Arrested suspects are never targeted. Guests can use it too.
 
 Turn on **F6** and hold the right mouse button. The strip below the reticle shows your **F7** aim point, distance, wall count, and estimated shot path. It works with **F5** off. If no candidate qualifies for a lock, the strip describes the suspect closest to the reticle within the aim cone.
 
 | Readout | Meaning | Lock |
 | --- | --- | --- |
-| CLEAR | No blocking surface detected | Yes |
-| EST. PASS | The loaded ammunition is estimated to cross the cover | Yes |
+| CLEAR | No blocking surface between the camera, the muzzle and the aim point | Yes |
+| EST. PASS | The loaded ammunition is estimated to cross the cover | No |
+| NO LINE OF SIGHT | The muzzle is clear but the camera does not see the aim point, for example a barrel pushed through a thin wall | No |
 | EST. BLOCKED | The cover exceeds the estimated penetration limit | No |
 | UNKNOWN | The game did not provide a usable material or exit point | No |
 | NPC IN LINE | Another character blocks the shot | No |
 
 **WALLS** counts continuous obstructions along the path to the selected body part. Doors, glass, and props can count if they block projectiles. Touching parts count together. Complex meshes can produce an approximate count.
 
-Solo Kit checks both directions from the weapon's bullet spawn point to estimate thickness. It uses the game's ammunition and material data, treating penetration distance as millimeters for this estimate. The game resolves the actual impact. Spread, movement, and collision geometry can change the result. Firing stays manual. The cover estimate leaves penetration and damage unchanged.
+Solo Kit checks both directions from the weapon's bullet spawn point to estimate thickness. It uses the game's ammunition and material data, treating penetration distance as millimeters for this estimate. The game resolves the actual impact. Spread, movement, and collision geometry can change the result. Firing stays manual. The cover estimate leaves penetration and damage unchanged. A lock always needs a clear line of sight: the estimate is information only, and Solo Kit never aims through cover.
 
 ![The aim indicator shows one wall and EST. PASS through a closed door in Quick Play](images/aim-cover.png)
 

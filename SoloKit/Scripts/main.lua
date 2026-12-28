@@ -5,23 +5,29 @@ local UI = require("overlay")
 local esp = require("esp")
 local movement = require("movement").new()
 local effects = require("effects").new()
+local interactions = require("interactions")
 local cone = 18 -- half-angle in degrees
-local state = {esp=false, aim=false, vitals=true, minimap=false, open=false, row=1, zone=2,
+local state = {esp=false, aim=false, surrendered=false, vitals=true, minimap=false, open=false, row=1, zone=2,
                zoneName=targets.zones[2],movement=movement,effects=effects}
 local hud, worldId, playerId, mode, lock, hideAt, lastError
-local surrenderAt, attempts
+local surrenderAt, attempts, disarmed
 local actions = {}
 local insertPressed,blockedHud,blockedUntil,lastBlock
-local shortcuts = {"F5","F6","F7","F8","F9","F10","F11","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
+local shortcuts = {"F5","F6","F7","F11","F8","F9","F10","HOME","END","PAGE_UP","M","DEL","PAGE_DOWN"}
 local effectOffset=#shortcuts
 -- One list controls the menu, direct shortcuts, and Enter on a selected row.
-local hostKeys={F8=true,F9=true,F10=true,F11=true,HOME=true,END=true,DEL=true,PAGE_DOWN=true}
+local hostKeys={F8=true,F9=true,F10=true,HOME=true,END=true,DEL=true,PAGE_DOWN=true}
 local guestLocks={}
 for i,key in ipairs(shortcuts) do guestLocks[i]=hostKeys[key] end
 for i,opt in ipairs(effects.options) do
     shortcuts[effectOffset+i]=opt.key
     if opt.hostOnly then guestLocks[effectOffset+i]=true end
 end
+-- Numpad 4 to 6 cuff everyone or secure everything through the game's own
+-- completion, so they stay host-only like the other mission commands.
+local autos={"NUM_FOUR","NUM_FIVE","NUM_SIX"}
+local autoOffset=#shortcuts
+for i,key in ipairs(autos) do shortcuts[autoOffset+i]=key guestLocks[autoOffset+i]=true end
 
 local function log(msg) print("[SoloKit] "..msg.."\n") end
 local function valid(o) return o and o:IsValid() end
@@ -111,15 +117,44 @@ local function notify(ctx,msg)
     if hud then hud:notify(msg) hideAt=ctx.now+3 end
 end
 
+-- F10 orders every conscious, unrestrained NPC to surrender and takes the
+-- weapons of every uncuffed suspect, including bodies. Ask again while the
+-- game's own surrender state catches up with the order. Disarm runs once.
 local function surrender(ctx)
     local count,total = targets.surrender(ctx)
     attempts = attempts+1
+    if attempts==1 then
+        local dropped,armed,unknown = targets.disarm(ctx)
+        disarmed = armed>0 and string.format("Disarmed %d of %d",dropped,armed) or "No armed suspects"
+        if unknown>0 then disarmed=disarmed.."   /   "..unknown.." unchecked" end
+    end
     if count < total and attempts < 4 then
         surrenderAt = ctx.now+.3
     else
         surrenderAt = nil
-        notify(ctx,string.format("Surrendered   /   %d of %d",count,total))
+        notify(ctx,string.format("Surrendered   /   %d of %d",count,total).."   /   "..disarmed)
     end
+end
+
+-- Numpad 4 and 5 cuff every surrendered suspect or civilian at once, the
+-- suspects' bodies included, and Numpad 6 secures every loose item. The
+-- game's own completion runs without the held interaction and its
+-- animation, so the officer is never locked in place. The step the game
+-- accepted goes to the log; the officer sees the counts.
+local function auto(ctx,which)
+    if which==3 then
+        local list=items.evidence(ctx)
+        local done,total,how=interactions.secure(ctx,list,items.available)
+        log(string.format("Auto   /   Evidence   %d of %d   %s",done,total,how or "refused"))
+        return string.format("Evidence   /   Secured %d of %d",done,total)
+    end
+    local cuffs=interactions.handcuffs(ctx.player)
+    if not cuffs then return "Auto arrest   /   No handcuffs in the inventory" end
+    local list,bodies,name=targets.uncuffed(ctx),true,"Suspects"
+    if which==2 then list,bodies,name=targets.list(ctx,2),false,"Civilians" end
+    local done,total,how=interactions.arrest(ctx.player,cuffs,list,bodies)
+    log(string.format("Auto   /   %s   %d of %d   %s",name,done,total,how or "refused"))
+    return string.format("%s   /   Arrested %d of %d",name,done,total)
 end
 
 local function command(ctx, id)
@@ -143,19 +178,16 @@ local function command(ctx, id)
             state.zone = state.zone%#targets.zones+1
             state.zoneName = targets.zones[state.zone]
             notify(ctx,"Aim point   /   "..state.zoneName)
-        elseif id == 4 or id == 5 then
-            local moved,total = targets.gather(ctx,id==4 and 2 or 1)
-            local name = id==4 and "Civilians" or "Suspects"
+        elseif id == 4 then
+            state.surrendered = not state.surrendered
+            notify(ctx,"Target surrendered suspects   "..(state.surrendered and "on" or "off"))
+        elseif id == 5 or id == 6 then
+            local moved,total = targets.gather(ctx,id==5 and 2 or 1)
+            local name = id==5 and "Civilians" or "Suspects"
             notify(ctx,string.format("%s   /   Teleported %d of %d",name,moved,total))
-        elseif id == 6 then
+        elseif id == 7 then
             attempts = 0
             surrender(ctx)
-        elseif id == 7 then
-            local dropped,armed,unknown = targets.disarm(ctx)
-            local msg = armed>0 and string.format("Disarmed   /   %d of %d",dropped,armed)
-                or "No armed suspects found"
-            if unknown>0 then msg=msg.."   /   "..unknown.." unchecked" end
-            notify(ctx,msg)
         elseif id == 8 or id == 9 then
             local moved,total = items.gather(ctx,id==8)
             local name = id==8 and "Weapons" or "Contraband"
@@ -170,8 +202,10 @@ local function command(ctx, id)
             notify(ctx,movement:toggle(ctx))
         elseif id == 13 then
             notify(ctx,movement:cycle(ctx.player))
-        elseif id>effectOffset then
+        elseif id<=autoOffset then
             notify(ctx,effects:toggle(id-effectOffset))
+        else
+            notify(ctx,auto(ctx,id-autoOffset))
         end
     end
     if hud then hud:update(state) end
@@ -247,12 +281,13 @@ local function step()
     local draw = hud and state.esp
     local suspects = (aim or draw) and targets.list(ctx,1)
     local path
-    if aim then lock,path=targets.aim(ctx,suspects,state.zone,lock,cone) else lock=nil end
+    if aim then lock,path=targets.aim(ctx,suspects,state.zone,lock,cone,state.surrendered) else lock=nil end
     if hud then
         local civilians=draw and targets.list(ctx,2)
+        local allies=draw and targets.list(ctx,3)
         hud:aimHint(path,state.zoneName,ctx.pc)
         hud:minimap(state.minimap and ctx or nil,suspects,civilians,lock)
-        if draw then esp.draw(ctx,hud,suspects,civilians,lock)
+        if draw then esp.draw(ctx,hud,suspects,civilians,allies,lock)
         else hud:hideAfter(0) end
     end
 end

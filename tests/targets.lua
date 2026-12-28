@@ -4,7 +4,9 @@ local mission={}
 package.loaded.cover={check=function(_,_,_,a)
     return {canAim=not a.blocked or a.thin,walls=a.blocked and 1 or 0}
 end}
+local squad={}
 package.loaded.actors=function(_,class)
+    if class=="ReadyOrNotCharacter" then return squad end
     assert(class=="SuspectCharacter")
     return mission
 end
@@ -15,6 +17,8 @@ local function pawn(id, x, y, isCivilian)
     function a:IsValid() return true end
     function a:GetWorld() return world end
     function a:IsPlayerControlled() return self.controlled end
+    function a:IsLocallyControlled() return self.own end
+    function a:IsOnSWATTeam() return self.swat end
     function a:IsDeadOrUnconscious() return self.dead end
     function a:IsIncapacitated() return self.down end
     function a:IsArrested() return self.cuffed end
@@ -41,6 +45,17 @@ function ctx.math:GetForwardVector() return {X=1,Y=0,Z=0} end
 function ctx.math:FindLookAtRotation(_,point) return point end
 function ctx.pc:SetControlRotation(rot) self.rot=rot end
 assert(#T.list(ctx,1)==3 and #T.list(ctx,2)==1)
+-- Allies come from the game's own team: SWAT AI and co-op officers, downed
+-- ones included, never the local officer, a suspect or a hidden actor.
+local mate,guest,mine,foe=pawn(5,0,0),pawn(6,0,0),pawn(7,0,0),pawn(8,0,0)
+mate.swat=true
+guest.swat,guest.down=true,true
+mine.swat,mine.own=true,true
+local hidden=pawn(9,0,0)
+hidden.swat,hidden.bHidden=true,true
+squad={mate,guest,mine,foe,hidden}
+local allies=T.list(ctx,3)
+assert(#allies==2 and allies[1]==mate and allies[2]==guest)
 local function aim(lock)
     ctx.pc.rot=nil
     return T.aim(ctx,T.list(ctx,1),2,lock,18)
@@ -56,7 +71,13 @@ near.thin=false
 center.surrender=true
 id,path=aim()
 assert(not id and not ctx.pc.rot and path.walls==1 and not path.canAim)
-center.surrender=false
+-- Surrendered suspects stay eligible only when the player opts them in,
+-- and an arrested suspect never qualifies.
+id,path=T.aim(ctx,T.list(ctx,1),2,nil,18,true)
+assert(id==2 and ctx.pc.rot.X==300)
+center.cuffed=true
+assert(not T.aim(ctx,T.list(ctx,1),2,nil,18,true))
+center.cuffed,center.surrender=false,false
 for _,field in ipairs({"controlled","cuffed","busy","dead","down","bHidden"}) do
     center[field]=true
     assert(not aim())

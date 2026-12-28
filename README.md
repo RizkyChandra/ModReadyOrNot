@@ -2,17 +2,17 @@
 
 Solo Kit adds an in-game menu for finding objectives, recovering evidence, managing suspects, and adjusting movement and weapon handling. This build supports **singleplayer**, **Friends Only co-op**, and **public co-op**. [Guests](#join-a-co-op-game) have access to local controls. PvP, dedicated servers, and replays are excluded.
 
-[Download v1.3.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.3.0/SoloKit-v1.3.0.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
+[Download v1.4.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.4.0/SoloKit-v1.4.0.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
 
-**New in v1.3.0** — Press **Numpad 1** for Infinite Ammo or **Numpad 2** for Infinite Utilities. Solo players and co-op hosts can also toggle both options in the **Insert** menu. See the [ammunition and utilities guide](docs/guide.md#ammunition-and-utilities) for supported equipment.
+**New in v1.4.0** — Press **Numpad 4** or **Numpad 5** to cuff every surrendered suspect or civilian at once, **Numpad 6** to secure all evidence, **Numpad 3** for Instant Interactions, and **Numpad 7** or **Numpad 0** for Infinite Health or God Mode. Solo players and co-op hosts can also use these controls in the **Insert** menu. See the [auto arrest guide](docs/guide.md#auto-arrest-and-auto-secure).
 
 ![Solo Kit menu with No Sway selected in Quick Play](docs/images/weapon-effects.png)
 
 ## Installation
 
-**Upgrading from v1.2.0 or earlier?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder, including the new `utilities.lua` file. Keep your existing UE4SS installation.
+**Upgrading from v1.3.0 or earlier?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder, including the new `interactions.lua` file. Keep your existing UE4SS installation.
 
-1. Download **SoloKit-v1.3.0.zip** from the [v1.3.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.3.0) and extract it outside the game folder.
+1. Download **SoloKit-v1.4.0.zip** from the [v1.4.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.4.0) and extract it outside the game folder.
 2. Open the directory containing `README.md`, `manage.py`, and `SoloKit`.
 3. Close the game. Choose **one** installation method below.
 
@@ -44,7 +44,7 @@ These are manual steps. Native Windows has not been tested. If you already have 
 
 Start **Singleplayer → Quick Play**. Once you control your character, look for the HP and ammo strip in the upper left. Press **Insert** to open the menu. Use **↑ / ↓** to highlight a row and **Enter** to activate it. Press **Insert** again to close the menu. The game keeps running while the menu is open.
 
-Try **F5** to see NPCs, traps, and objectives. To check for concealed weapons, press **F10**, wait for surrender, and look for **ARMED**. Press **F11** to disarm uncuffed suspects. Use **Home** in an open area to gather dropped weapons as evidence.
+Try **F5** to see NPCs, traps, and objectives. Press **F10** to order everyone to surrender and take the suspects' weapons. Wait for the surrender animation and look for **ARMED** to check for concealed weapons. Use **Home** in an open area to gather dropped weapons as evidence.
 
 ## Join a co-op game
 
@@ -55,7 +55,7 @@ Try **F5** to see NPCs, traps, and objectives. To check for concealed weapons, p
 
 | Available to guests | Host only |
 | --- | --- |
-| Minimap, ESP, aim tracking, aim point, player HUD, Remove Recoil, Remove Knockback, No Flash Effect, and No Sway | Teleports, surrender, disarm, noclip, speed boost, Rapid Fire, Infinite Ammo, and Infinite Utilities |
+| Minimap, ESP, aim tracking, aim point, targeting surrendered suspects, player HUD, Remove Recoil, Remove Knockback, No Flash / Toxic / Hurt FX, and No Sway | Teleports, surrender and disarm, auto arrest, auto secure, noclip, speed boost, Rapid Fire, Infinite Ammo, Infinite Utilities, Infinite Health, God Mode, and Instant Interactions |
 
 Each player's menu and HUD are local. The host must run Solo Kit to use the actions marked **HOST ONLY**. The guest can see only the information their game receives. A blank weapon label cannot confirm that a suspect is unarmed. The mod leaves the game's normal joining and compatibility checks in place.
 
@@ -70,20 +70,26 @@ Shortcuts work with the menu closed. If your keyboard lacks a shortcut key, sele
 | M | Toggle the [minimap](docs/guide.md#minimap) in the upper right, independently of ESP |
 | F1 | Toggle Remove Recoil |
 | F2 | Toggle Remove Knockback for the weapon model |
-| F3 | Toggle No Flash Effect |
+| F3 | Toggle [No Flash / Toxic / Hurt FX](docs/guide.md#weapon-and-flashbang-controls) to suppress the flashbang, toxic gas, and injury screen effects |
 | F4 | Toggle Rapid Fire |
 | Scroll Lock | Toggle No Sway |
 | Numpad 1 | Toggle [Infinite Ammo](docs/guide.md#ammunition-and-utilities) for the equipped magazine weapon |
 | Numpad 2 | Toggle [Infinite Utilities](docs/guide.md#ammunition-and-utilities) for grenades, C2, wedges, chemlights, and pepper spray |
-| F5 | Toggle ESP for NPCs, health, weapon status, objectives, reports, caches, evidence, and traps |
-| F6 | Toggle aimbot. Hold the right mouse button to track a suspect and check cover |
+| Numpad 7 | Toggle [Infinite Health](docs/guide.md#infinite-health-and-god-mode) to keep health and limbs full while hits still land |
+| Numpad 0 | Toggle [God Mode](docs/guide.md#infinite-health-and-god-mode) to stop incoming damage |
+| Numpad 3 | Toggle [Instant Interactions](docs/guide.md#instant-interactions) to finish held actions such as lockpicking, cutting a wire and reporting at once, and to apply the cuffs early |
+| F5 | Toggle ESP for NPCs, allies, health, weapon status, objectives, reports, caches, evidence, and traps within 150 m |
+| F6 | Toggle aimbot. Hold the right mouse button to track a suspect in clear line of sight; the strip estimates the cover |
 | F7 | Cycle the aim point through Chest, Pelvis, Left knee, and Head |
+| F11 | Toggle [targeting surrendered suspects](docs/guide.md#aimbot-and-cover) for the aimbot |
 | F8 | Teleport eligible civilians to you |
 | F9 | Teleport uncuffed suspects to you, including downed and dead suspects |
-| F10 | Order eligible civilians and suspects to surrender |
-| F11 | Disarm all uncuffed suspects, including those carrying hidden weapons |
+| F10 | [Order eligible civilians and suspects to surrender](docs/guide.md#mission-controls) and make every uncuffed suspect drop their weapons |
 | Home | Gather loose weapons and weapon evidence, including knives |
 | End | Gather supported contraband and report points |
+| Numpad 4 | [Cuff every surrendered suspect](docs/guide.md#auto-arrest-and-auto-secure), including downed and dead suspects |
+| Numpad 5 | Cuff every surrendered civilian |
+| Numpad 6 | Secure every loose evidence item at once |
 | Page Up | Toggle the HP and ammunition display |
 | Delete | Toggle noclip |
 | Page Down | Cycle the speed boost through 1.5×, 2×, 3×, and off |
@@ -110,11 +116,11 @@ Close the game first. Keep a backup of any scripts you customized.
 | Symptom | What to check |
 | --- | --- |
 | Insert does nothing | Fully exit and restart the game after updating the scripts. Wait until you can move, then press Insert once. If nothing appears, check the path to `main.lua`, the SoloKit entry in `mods.txt`, and the log below. |
-| Infinite Ammo or Infinite Utilities shows HOST ONLY | These controls affect the local officer in singleplayer or on the co-op host. Guests cannot activate them. |
+| Infinite Ammo, Infinite Utilities, Infinite Health, God Mode or Instant Interactions shows HOST ONLY, or Numpad 4, 5 and 6 report "Only the host can use this action" | These controls affect the mission or the local officer in singleplayer or on the co-op host. Guests cannot activate them. |
 | The guest menu stays closed at the station | Check the message in the upper left or the latest `[SoloKit] Insert` line in the log. If you still see **Friends Only unconfirmed**, the game is running older scripts. Update the guest's PC and restart the game. |
 | No HP strip or menu | Look in `ReadyOrNot/Binaries/Win64/ue4ss/UE4SS.log` for `[SoloKit] Co-op guest session ready`. Hosts should see `Public host session ready` or `Private host session ready`. Solo players should see `Singleplayer session ready`. |
 | The installer finds another loader | Follow the manual steps for an existing UE4SS installation. Keep the existing `mods.txt` and DLLs. |
 | The installer cannot find the game | Check the default library path, install Proton Experimental, then launch the game once with it and exit. |
 | The game fails to launch | Close it and disable the mod using the method above. For a fresh manual loader installation, restore your previous Win64 files from backup if needed. |
 
-**Compatibility** was checked in Quick Play on Steam build `27084019` using Proton Experimental and UE4SS 4.0.0. The guest menu also opened in a live co-op session. Automated tests cover the minimap and simulated public and private lobbies. The minimap still needs in-game verification. Game updates can affect compatibility.
+**Compatibility** was checked in Quick Play on Steam build `27084019` using Proton Experimental and UE4SS 4.0.0. The guest menu also opened in a live co-op session. Automated tests cover the minimap and simulated public and private lobbies. The minimap still needs in-game verification, and so do Instant Interactions and the three auto commands. Game updates can affect compatibility.

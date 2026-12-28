@@ -15,6 +15,7 @@ local function available(a)
     return (state==0 or state==3) and not ev.bEvidenceExtracted and not ev:IsBeingCollected()
         and not ev:IsEvidenceCollected() and ev:CanBeCollected()
 end
+M.available = available
 
 local function contains(name,keys)
     for _,k in ipairs(keys) do

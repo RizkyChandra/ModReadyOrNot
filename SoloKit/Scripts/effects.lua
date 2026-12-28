@@ -1,15 +1,19 @@
 -- Per-instance settings for the local player's equipment and camera.
 local Utilities = require("utilities")
+local Interactions = require("interactions")
 local Effects = {}
 Effects.__index = Effects
 Effects.options = {
     {id="recoil",label="Remove Recoil",key="F1"},
     {id="kick",label="Remove Knockback",key="F2"},
-    {id="flash",label="No Flash Effect",key="F3"},
+    {id="flash",label="No Flash / Toxic / Hurt FX",key="F3"},
     {id="rapid",label="Rapid Fire",key="F4",hostOnly=true},
     {id="sway",label="No Sway",key="SCROLL_LOCK"},
     {id="ammo",label="Infinite Ammo",key="NUM_ONE",hostOnly=true},
     {id="utilities",label="Infinite Utilities",key="NUM_TWO",hostOnly=true},
+    {id="health",label="Infinite Health",key="NUM_SEVEN",hostOnly=true},
+    {id="god",label="God Mode",key="NUM_ZERO",hostOnly=true},
+    {id="instant",label="Instant Interactions",key="NUM_THREE",hostOnly=true},
 }
 
 function Effects.new()
@@ -151,27 +155,36 @@ local function tune(s,options)
     scale(s,gun,"BufferFireMinRefireTime",rate)
 end
 
-local function flashEntry(pp)
+-- Entries in the player's post-processing list, each with the game's own call
+-- to stop it while it is already running. F3 suppresses all of them.
+local suppressed={{"Flashbang","StopFlashbangEffect"},{"ToxicGas","StopToxicGasEffect"},{"Injury","StopInjuryEffects"}}
+
+local function effectEntry(pp,name)
     local effects=pp.PostProcessEffects
     for i=1,#effects do
         local effect=effects[i]
-        if effect.EffectName:ToString()=="Flashbang" then return effect end
+        if effect.EffectName:ToString()==name then return effect end
     end
 end
 
+-- Remember every layer the game configured, so a toggle off puts back exactly
+-- what was there. Never keep a reference into a UE array: find it by name.
 local function restoreFlash(self)
     local saved=self.visual
     self.visual=nil
     if not saved or not valid(saved.pp) then return end
-    local effect=flashEntry(saved.pp)
-    if not effect then return end
-    local layers=effect.PostProcesses
-    for i=1,#layers do
-        local layer=layers[i]
-        local enabled=saved.layers[layer.EffectName:ToString()]
-        if enabled~=nil then layer.bEnabled=enabled end
+    for _,entry in ipairs(saved) do
+        local effect=effectEntry(saved.pp,entry.name)
+        if effect then
+            local layers=effect.PostProcesses
+            for i=1,#layers do
+                local layer=layers[i]
+                local enabled=entry.layers[layer.EffectName:ToString()]
+                if enabled~=nil then layer.bEnabled=enabled end
+            end
+            effect.bEnabled=entry.enabled
+        end
     end
-    effect.bEnabled=saved.enabled
 end
 
 local function updateFlash(self,pp)
@@ -180,17 +193,79 @@ local function updateFlash(self,pp)
         restoreFlash(self)
     end
     if not valid(pp) then return end
-    local effect=flashEntry(pp)
-    if not effect then return end
-    local saved={pp=pp,enabled=effect.bEnabled,layers={}}
-    self.visual=saved
-    if effect.bStarted then pp:StopFlashbangEffect() end
-    effect.bEnabled=false
-    local layers=effect.PostProcesses
-    for i=1,#layers do
-        local layer=layers[i]
-        saved.layers[layer.EffectName:ToString()]=layer.bEnabled
-        layer.bEnabled=false
+    local saved={pp=pp}
+    for _,pair in ipairs(suppressed) do
+        local effect=effectEntry(pp,pair[1])
+        if effect then
+            local entry={name=pair[1],enabled=effect.bEnabled,layers={}}
+            saved[#saved+1]=entry
+            local stop=pp[pair[2]]
+            if effect.bStarted and type(stop)=="function" then stop(pp) end
+            effect.bEnabled=false
+            local layers=effect.PostProcesses
+            for i=1,#layers do
+                local layer=layers[i]
+                entry.layers[layer.EffectName:ToString()]=layer.bEnabled
+                layer.bEnabled=false
+            end
+        end
+    end
+    if #saved>0 then self.visual=saved end
+end
+
+-- Both options write to the officer the host owns, so both are host only.
+-- God mode is the game's own flag on the character: damage stops at the source.
+local function restoreGod(self)
+    local saved=self.god_state
+    self.god_state=nil
+    if saved and valid(saved.player) and saved.value~=nil then saved.player.bGodMode=saved.value end
+end
+
+local function updateGod(self,player)
+    if not self.god then return restoreGod(self) end
+    local saved=self.god_state
+    if not saved or not same(saved.player,player) then
+        restoreGod(self)
+        saved={player=player,value=player.bGodMode}
+        self.god_state=saved
+    end
+    if saved.value~=nil then player.bGodMode=true end
+end
+
+-- ELimbType: right leg, left leg, right arm, left arm, head. The limb pools
+-- drive limping, aim and bleeding, so they stay full with the body.
+local limbs={1,2,3,4,5}
+
+-- Infinite Health still takes the hit, with every hit reaction and injury
+-- cue. The component's own unlimited flag stops the count from dropping,
+-- and each frame refills any pool that dropped anyway.
+local function restoreHealth(self)
+    local saved=self.unlimited
+    self.unlimited=nil
+    if saved and valid(saved.health) and saved.health.SetUnlimitedResource then
+        saved.health:SetUnlimitedResource(saved.value)
+    end
+end
+
+local function updateHealth(self,player)
+    if not self.health then return restoreHealth(self) end
+    local saved=self.unlimited
+    if not saved or not same(saved.player,player) then
+        restoreHealth(self)
+        local health=player.GetHealthComponent and player:GetHealthComponent()
+        saved={player=player,health=health,value=valid(health) and health.IsUnlimitedResourceEnabled
+               and health:IsUnlimitedResourceEnabled() or false}
+        self.unlimited=saved
+        if valid(health) and health.SetUnlimitedResource then health:SetUnlimitedResource(true) end
+    end
+    local health=saved.health
+    if not valid(health) then return end
+    if player.GetCurrentHealth and player:GetCurrentHealth()<player:GetMaxHealth()
+        and health.SetCurrentResourceToMax then health:SetCurrentResourceToMax() end
+    if health.IsLimbFullHealth and health.SetCurrentLimbHealthToMax then
+        for _,limb in ipairs(limbs) do
+            if not health:IsLimbFullHealth(limb) then health:SetCurrentLimbHealthToMax(limb) end
+        end
     end
 end
 
@@ -203,6 +278,16 @@ local function restoreGun(self)
 end
 
 function Effects:step(player,now)
+    -- Host only: the clocks, items and animations belong to the host.
+    if self.instant then
+        self.holds=self.holds or Interactions.new()
+        self.holds:step(player,now)
+    elseif self.holds then
+        self.holds:reset()
+        self.holds=nil
+    end
+    if self.health or self.unlimited then updateHealth(self,player) end
+    if self.god or self.god_state then updateGod(self,player) end
     if self.utilities then
         self.stock=self.stock or Utilities.new()
         self.stock:step(player,now)
@@ -229,6 +314,9 @@ end
 
 function Effects:reset()
     if self.stock then self.stock:reset() self.stock=nil end
+    if self.holds then self.holds:reset() self.holds=nil end
+    restoreHealth(self)
+    restoreGod(self)
     restoreGun(self)
     restoreFlash(self)
     for _,opt in ipairs(self.options) do self[opt.id]=false end

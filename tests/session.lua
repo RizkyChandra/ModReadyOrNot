@@ -25,6 +25,15 @@ function rifle:IsA(key) return key=="/Script/ReadyOrNot.BaseMagazineWeapon" end
 rifle.bInfiniteAmmo=false
 function rifle:HasAmmo() return true end
 function pawn:GetEquippedWeapon() return rifle end
+function pawn:GetEquippedItem() return rifle end
+pawn.MaxRagdollArrestConfirmTime=.5
+-- The host's own officer carries the god mode flag and its health component.
+pawn.bGodMode=false
+local body={unlimited=false}
+function body:IsValid() return true end
+function body:IsUnlimitedResourceEnabled() return self.unlimited end
+function body:SetUnlimitedResource(on) self.unlimited=on end
+function pawn:GetHealthComponent() return body end
 local flash={EffectName={ToString=function() return "Flashbang" end},bEnabled=true,PostProcesses={}}
 pawn.PlayerPostProcessingComp=object({PostProcessEffects={flash}})
 function pawn.PlayerPostProcessingComp:GetAddress() return 6 end
@@ -54,8 +63,9 @@ function game:IsGamePaused() return self.paused end
 
 local count,created,removed=0,0,0
 local draws,lastNotice=0
-local hint,shown,locks,menuState,mapPlayer
+local hint,shown,locks,menuState,mapPlayer,aimed
 function FName(s) return s end
+function FindAllOf() return {} end
 function pc:IsInputKeyDown(key) return key.KeyName=="RightMouseButton" and self.held end
 local weapons,contraband,disarms=0,0,0
 package.loaded.items={gather=function(_,isWeapon)
@@ -71,7 +81,7 @@ package.loaded.UEHelpers={
 }
 package.loaded.targets={
     zones={"Head","Body"},
-    aim=function() return 21,{walls=1,status="EST. PASS"} end,
+    aim=function(_,_,_,_,_,surrendered) aimed=surrendered return 21,{walls=1,status="EST. PASS"} end,
     list=function() return {} end,
     surrender=function() count=count+1 return 1,game.retry and 2 or 1 end,
     disarm=function()
@@ -132,6 +142,107 @@ press.INS()
 tick()
 assert(not menuState.effects.utilities and not menuState.open)
 print("OK - independent supplies shortcuts and menu selections")
+local names={health="Infinite Health",god="God Mode"}
+for _,pair in ipairs({{"NUM_SEVEN","health"},{"NUM_ZERO","god"}}) do
+    local key,id=pair[1],pair[2]
+    press[key]()
+    tick()
+    assert(menuState.effects[id] and lastNotice==names[id].." on",key)
+    assert(pawn.bGodMode==(id=="god") and body.unlimited==(id=="health"),key)
+    press.INS()
+    tick()
+    press.RETURN()
+    tick()
+    assert(not menuState.effects[id] and not pawn.bGodMode and not body.unlimited,key)
+    assert(lastNotice==names[id].." off",key)
+    press.INS()
+    tick()
+end
+-- F11 opts surrendered suspects back into the aimbot; it starts excluded.
+press.F11()
+tick()
+assert(menuState.surrendered and lastNotice=="Target surrendered suspects   on" and not locks.F11)
+press.INS()
+tick()
+press.RETURN()
+tick()
+assert(not menuState.surrendered and lastNotice=="Target surrendered suspects   off")
+press.INS()
+tick()
+print("OK - health and god mode shortcuts and menu toggles write and restore the officer")
+-- Numpad 3 drives the officer's own hold clock and cuffs only while the option is on.
+press.NUM_THREE()
+tick()
+assert(menuState.effects.instant and lastNotice=="Instant Interactions on")
+pawn.bHoldingUse,pawn.HoldingUseTime=true,.02
+tick()
+assert(pawn.HoldingUseTime==60)
+local cuffs={ArrestTime=2.5,IsValid=function() return true end}
+function cuffs:IsA(path) return path=="/Script/ReadyOrNot.Zipcuffs" end
+pawn.InventoryComp={IsValid=function() return true end,InventoryItems={cuffs}}
+tick()
+assert(cuffs.ArrestTime==.05)
+pawn.InventoryComp=nil
+tick()
+assert(cuffs.ArrestTime==.05,"Cuffs that just left the inventory stay quick while in use")
+pawn.bLookingAtDoor,pawn.HoldingUseTime=true,.1
+tick()
+assert(pawn.HoldingUseTime==.1,"A door keeps its own open-or-push timing")
+pawn.bLookingAtDoor,pawn.bHoldingUse=false,false
+press.INS()
+tick()
+press.RETURN()
+tick()
+assert(not menuState.effects.instant and lastNotice=="Instant Interactions off")
+press.INS()
+tick()
+print("OK - Instant Interactions shortcut and menu toggle drive the officer's hold clock")
+-- Numpad 4 to 6 run the game's own arrest and evidence completion for the
+-- host's officer. Game functions are objects, so they pass the mod's check.
+local function member(f) return setmetatable({IsValid=function() return true end},{__call=function(_,self,...) return f(self,...) end}) end
+local suspect,civilian,loose={},{},{}
+for _,a in ipairs({suspect,civilian,loose}) do function a:IsValid() return true end end
+for _,a in ipairs({suspect,civilian}) do
+    a.bArrestComplete=false
+    function a:IsArrested() return self.bArrestComplete end
+    function a:IsArrestedAndDead() return false end
+    function a:IsArrestedAndIncapacitated() return false end
+    function a:IsArrestedOrSurrendered() return true end
+    function a:IsDeadOrUnconscious() return false end
+    a.ArrestComplete=member(function(self,by,pair) assert(by==pawn and pair==cuffs,"The officer and their own cuffs") self.bArrestComplete=true end)
+end
+package.loaded.targets.uncuffed=function() return {suspect} end
+package.loaded.targets.list=function(_,group) return group==2 and {civilian} or {} end
+package.loaded.items.evidence=function() return {{actor=loose}} end
+package.loaded.items.available=function(a) return not a.secured end
+pawn.PickupEvidence=member(function(_,a) a.secured=true end)
+pawn.InventoryComp={IsValid=function() return true end,InventoryItems={cuffs}}
+press.NUM_FOUR()
+tick()
+assert(suspect.bArrestComplete and lastNotice=="Suspects   /   Arrested 1 of 1",lastNotice)
+press.NUM_FIVE()
+tick()
+assert(civilian.bArrestComplete and lastNotice=="Civilians   /   Arrested 1 of 1",lastNotice)
+press.NUM_SIX()
+tick()
+assert(loose.secured and lastNotice=="Evidence   /   Secured 1 of 1",lastNotice)
+-- Without cuffs in the inventory nothing is arrested, and the officer is told why.
+suspect.bArrestComplete=false
+pawn.InventoryComp=nil
+press.NUM_FOUR()
+tick()
+assert(not suspect.bArrestComplete and lastNotice=="Auto arrest   /   No handcuffs in the inventory",lastNotice)
+-- The menu reaches the commands too: the last row secures the evidence.
+press.INS()
+tick()
+for _=1,40 do if menuState.row==26 then break end press.DOWN_ARROW() tick() end
+loose.secured=nil
+press.RETURN()
+tick()
+assert(loose.secured and lastNotice=="Evidence   /   Secured 1 of 1",lastNotice)
+press.INS()
+tick()
+print("OK - Numpad 4 to 6 arrest surrendered suspects and civilians and secure evidence for the host")
 press.PAGE_UP()
 tick()
 assert(not shown)
@@ -144,15 +255,13 @@ press.INS()
 tick()
 press.F10()
 tick()
-assert(count==1 and created==1)
-press.F11()
-tick()
-assert(disarms==1 and lastNotice=="Disarmed   /   2 of 3   /   1 unchecked")
+assert(count==1 and disarms==1 and created==1)
+assert(lastNotice=="Surrendered   /   1 of 1   /   Disarmed 2 of 3   /   1 unchecked")
 press.INS()
 tick()
 press.RETURN()
 tick()
-assert(disarms==2 and lastNotice=="No armed suspects found")
+assert(count==2 and disarms==2 and lastNotice=="Surrendered   /   1 of 1   /   No armed suspects")
 press.INS()
 tick()
 -- Even at 144 Hz, each engine frame should redraw exactly once.
@@ -172,6 +281,13 @@ assert(not hint and not shown)
 game.paused=false
 tick()
 assert(hint.walls==1 and shown==pawn)
+assert(aimed==false,"Surrendered suspects stay excluded by default")
+press.F11()
+tick()
+assert(aimed==true and menuState.surrendered,"The option reaches the aimbot selection")
+press.F11()
+tick()
+assert(aimed==false and not menuState.surrendered)
 pc.held=false
 tick()
 assert(not hint)
@@ -204,37 +320,41 @@ w.NetDriver=object()
 tick()
 press.F10()
 tick()
-assert(count==1 and removed==1)
+assert(count==2 and removed==1)
 w.NetDriver=nil
 system.standalone=false
 tick()
 press.F9()
 tick()
-assert(count==1 and created==1)
+assert(count==2 and created==1)
 system.standalone=true
 tick()
 press.F10()
-press.F11()
 press.HOME()
 game.paused=true
 tick()
 game.paused=false
 tick()
-assert(count==1 and created==2 and disarms==2)
+assert(count==2 and created==2 and disarms==2)
 press.F10()
 press.END()
 w.id=2
 tick()
-assert(count==1 and removed==2 and created==3)
+assert(count==2 and removed==2 and created==3)
 press.PAGE_DOWN()
 press.DEL()
 tick()
 assert(pawn.RunSpeed==480 and moves.MovementMode==0 and capsule.collision==0)
+press.NUM_SEVEN()
+press.NUM_ZERO()
+tick()
+assert(pawn.bGodMode and body.unlimited)
 press.F8()
 pawn.dead=true
 tick()
+assert(not pawn.bGodMode and not body.unlimited and not menuState.effects.god and not menuState.effects.health)
 assert(pawn.RunSpeed==320 and moves.MovementMode==1 and capsule.collision==3)
-assert(count==1 and removed==3)
+assert(count==2 and removed==3)
 assert(weapons==2 and contraband==2)
 
 -- A private host can be alone or have guests. Joining does not reset the HUD.
@@ -255,10 +375,7 @@ assert(rifle.RecoilPattern[1].Pitch==0 and rifle.RecoilFireStrength==0)
 assert(rifle.FireRate==.04 and not flash.bEnabled)
 press.F9()
 tick()
-assert(count==2)
-press.F11()
-tick()
-assert(disarms==3)
+assert(count==3)
 w.NetDriver.ClientConnections[1]=object()
 press.DEL()
 press.PAGE_DOWN()
@@ -270,12 +387,11 @@ press.F10()
 game.retry=true
 pc.held=true
 tick()
-assert(created==4 and draws==145 and hint and count==3 and weapons==3)
+assert(created==4 and draws==145 and hint and count==4 and weapons==3)
 assert(moves.MovementMode==0 and capsule.collision==0 and pawn.RunSpeed==640)
 
 -- Losing the host session cancels queued actions, overlays and a pending retry.
 press.F8()
-press.F11()
 press.END()
 press.PAGE_DOWN()
 press.DEL()
@@ -293,7 +409,7 @@ for _,kind in ipairs({0,1,4}) do
     press.F9()
     tick()
 end
-assert(created==4 and count==3 and draws==145 and contraband==2)
+assert(created==4 and count==4 and draws==145 and contraband==2)
 
 -- A half-initialized connection cannot claim either role.
 gi.SessionType=3
@@ -304,7 +420,7 @@ local function rejected(target,key,value)
     press.F9()
     press.F4()
     tick()
-    assert(not shown and created==4 and count==3 and rifle.FireRate==.08,key)
+    assert(not shown and created==4 and count==4 and rifle.FireRate==.08,key)
     target[key]=original
 end
 rejected(w,"AuthorityGameMode",nil)
@@ -318,7 +434,7 @@ rejected(pc,"remote",true)
 rejected(pc,"bIsReplaySpectator",true)
 rejected(pawn,"remote",true)
 tick()
-assert(shown==pawn and created==5 and count==3)
+assert(shown==pawn and created==5 and count==4)
 press.SCROLL_LOCK()
 tick()
 assert(lastNotice=="No Sway on")
@@ -328,7 +444,7 @@ system.standalone=true
 w.NetDriver=nil
 gi.SessionType=1
 tick()
-assert(created==6 and count==3)
+assert(created==6 and count==4)
 gi.SessionType=4
 tick()
 assert(not shown and removed==6)
@@ -361,18 +477,19 @@ press.F4()
 press.NUM_ONE()
 press.NUM_TWO()
 tick()
-assert(count==4 and rifle.FireRate==.04 and rifle.bInfiniteAmmo and menuState.effects.utilities)
+assert(count==5 and disarms==4 and rifle.FireRate==.04 and rifle.bInfiniteAmmo and menuState.effects.utilities)
 press.F8()
 system.standalone,system.server=false,false
 w.AuthorityGameMode,w.GameState,w.NetDriver=nil,gs,driver
 game.now=game.now+1
 tick()
-assert(shown==pc.Pawn and count==4 and rifle.FireRate==.08 and lastNotice:find("guest"))
+assert(shown==pc.Pawn and count==5 and rifle.FireRate==.08 and lastNotice:find("guest"))
 assert(not rifle.bInfiniteAmmo and not menuState.effects.utilities)
 press.INS()
 tick()
 assert(menuState.open)
-for _,key in ipairs({"F8","F9","F10","F11","HOME","END","DEL","PAGE_DOWN","F4","NUM_ONE","NUM_TWO"}) do
+for _,key in ipairs({"F8","F9","F10","HOME","END","DEL","PAGE_DOWN","F4","NUM_ONE","NUM_TWO",
+                     "NUM_SEVEN","NUM_ZERO","NUM_THREE","NUM_FOUR","NUM_FIVE","NUM_SIX"}) do
     assert(locks[key],key)
     press[key]()
     tick()
@@ -381,10 +498,19 @@ for _,key in ipairs({"F8","F9","F10","F11","HOME","END","DEL","PAGE_DOWN","F4","
     tick()
     assert(lastNotice=="Only the host can use this action",key)
 end
-assert(count==4 and weapons==3 and contraband==2 and disarms==3 and rifle.FireRate==.08)
+-- The menu is still open from the host-only loop. Select a guest option.
+assert(menuState.open)
+for _=1,40 do if menuState.row==14 then break end press.DOWN_ARROW() tick() end
+press.RETURN()
+tick()
+assert(menuState.effects.recoil and menuState.open,"Guest menu selection must reach the effect rows")
+press.RETURN()
+tick()
+assert(not menuState.effects.recoil)
+assert(count==5 and weapons==3 and contraband==2 and disarms==4 and rifle.FireRate==.08)
 assert(not rifle.bInfiniteAmmo and not menuState.effects.utilities)
 assert(pc.Pawn.RunSpeed==300 and moves.MovementMode==1 and capsule.collision==3)
-for _,key in ipairs({"F1","F2","F3","SCROLL_LOCK","F5","F6","F7","PAGE_UP"}) do assert(not locks[key],key) end
+for _,key in ipairs({"F1","F2","F3","SCROLL_LOCK","F5","F6","F7","F11","PAGE_UP"}) do assert(not locks[key],key) end
 press.F1()
 press.F2()
 press.F3()
@@ -409,7 +535,7 @@ for _,kind in ipairs({0,2,3}) do
     press.F9()
     tick()
     assert(shown==pc.Pawn and menuState.open and locks.F9,"Guest access for type "..kind)
-    assert(lastNotice=="Only the host can use this action" and count==4)
+    assert(lastNotice=="Only the host can use this action" and count==5)
 end
 gi.public=false
 press.F1()
@@ -446,10 +572,10 @@ press.F10()
 system.server,w.AuthorityGameMode=true,gm
 driver.ServerConnection=nil
 tick()
-assert(shown==pc.Pawn and not locks.F10 and count==4)
+assert(shown==pc.Pawn and not locks.F10 and count==5)
 press.F10()
 tick()
-assert(count==5)
+assert(count==6)
 print("OK - public and private guests, host-only commands, reconnect and public hosting")
 
 -- The station can be playable before the guest receives the mission class.

@@ -34,6 +34,13 @@ function ESP.health(a)
     return math.floor(math.min(1, math.max(0, hp / max)) * 100 + .5)
 end
 
+-- The suspect readout's AI fields mean something else on an officer, so
+-- allies keep a plain state. DOWN covers anyone who needs a revive.
+function ESP.allyStatus(a)
+    if a:IsDeadOrUnconscious() or a:IsIncapacitated() then return "DOWN" end
+    return "ALLY"
+end
+
 local function weaponLabel(a,group,status,guest)
     if group~=1 or (status~="SURRENDER" and status~="FAKE SURRENDER") then return end
     local armed=items.hasWeapon(a)
@@ -174,6 +181,15 @@ local function clusterable(goal)
     return not goal.trap and not goal.cache and not goal.evidence and not (goal.report and goal.soft==nil)
 end
 
+-- Nothing is drawn beyond this many meters. Opacity falls linearly to its
+-- floor as a target nears the limit, in steps so a walking player does not
+-- repaint every marker each frame.
+ESP.range,ESP.floor=150,.2
+function ESP.opacity(meters)
+    if meters>ESP.range then return end
+    return math.floor((ESP.floor+(1-ESP.floor)*(1-meters/ESP.range))*20+.5)/20
+end
+
 local function drawGoals(ctx,hud,width,height,project)
     local visible={}
     local playerPos
@@ -194,27 +210,30 @@ local function drawGoals(ctx,hud,width,height,project)
                     distance=ctx.player:GetDistanceTo(goal.actor)
                 end
                 local meters=math.floor(distance/100+.5)
+                local alpha=ESP.opacity(meters)
                 -- Some tasks offer several interactions around the same prop.
                 local duplicate
-                if clusterable(goal) and meters>10 then
+                if alpha and clusterable(goal) and meters>10 then
                     for _,v in ipairs(visible) do
                         if clusterable(v.goal) and v.goal.name==goal.name and v.goal.soft==goal.soft
                             and math.abs(p.X-v.p.X)<45 and math.abs(p.Y-v.p.Y)<30 then
-                            if meters<v.meters then v.p,v.meters=p,meters end
+                            if meters<v.meters then v.p,v.meters,v.alpha=p,meters,alpha end
                             duplicate=true
                             break
                         end
                     end
                 end
-                if not duplicate then visible[#visible+1]={goal=goal,p=p,meters=meters,wire=wire} end
+                if alpha and not duplicate then
+                    visible[#visible+1]={goal=goal,p=p,meters=meters,wire=wire,alpha=alpha}
+                end
             end
         end
     end
-    for i,v in ipairs(visible) do hud:objective(i,v.goal,v.p,v.meters,width,height,v.wire) end
+    for i,v in ipairs(visible) do hud:objective(i,v.goal,v.p,v.meters,width,height,v.wire,v.alpha) end
     return #visible
 end
 
-function ESP.draw(ctx,hud,suspects,civilians,lock)
+function ESP.draw(ctx,hud,suspects,civilians,allies,lock)
     local layout, pc = hud.layout, ctx.pc
     local size = layout:GetViewportSize(pc)
     local scale = layout:GetViewportScale(pc)
@@ -223,26 +242,31 @@ function ESP.draw(ctx,hud,suspects,civilians,lock)
     local width,height = size.X/scale,size.Y/scale
     local project = camera(ctx,width,height,scale)
     hud.poses=hud.poses or {}
-    for group,list in ipairs({suspects,civilians}) do
+    for group,list in ipairs({suspects,civilians,allies}) do
         for _,a in ipairs(list) do
-            local center=project(a:K2_GetActorLocation())
-            if center and center.X>=-120 and center.X<=width+120 and center.Y>=-120 and center.Y<=height+400 then
-                local mesh,joints = a.Mesh,{}
-                if mesh and mesh:IsValid() then
-                    local present=pose(hud,mesh)
-                    for i,name in pairs(present) do
-                        joints[i]=project(mesh:GetSocketLocation(name))
+            -- Skip distant NPCs before projecting any of their joints.
+            local meters=math.floor(ctx.player:GetDistanceTo(a)/100+.5)
+            local alpha=ESP.opacity(meters)
+            if alpha then
+                local center=project(a:K2_GetActorLocation())
+                if center and center.X>=-120 and center.X<=width+120 and center.Y>=-120 and center.Y<=height+400 then
+                    local mesh,joints = a.Mesh,{}
+                    if mesh and mesh:IsValid() then
+                        local present=pose(hud,mesh)
+                        for i,name in pairs(present) do
+                            joints[i]=project(mesh:GetSocketLocation(name))
+                        end
                     end
-                end
-                local head = joints[1] or joints[2] or center
-                if head.X>=0 and head.X<=width and head.Y>=-100 and head.Y<=height then
-                    count = count+1
-                    local status=ESP.status(a)
-                    hud:mark(count, {
-                        joints=joints, head=head, group=group, locked=lock==a:GetAddress(),
-                        status=status, weapon=weaponLabel(a,group,status,ctx.guest), hp=ESP.health(a),
-                        meters=math.floor(ctx.player:GetDistanceTo(a)/100+.5)
-                    },width,height)
+                    local head = joints[1] or joints[2] or center
+                    if head.X>=0 and head.X<=width and head.Y>=-100 and head.Y<=height then
+                        count = count+1
+                        local status=group==3 and ESP.allyStatus(a) or ESP.status(a)
+                        hud:mark(count, {
+                            joints=joints, head=head, group=group, locked=lock==a:GetAddress(),
+                            status=status, weapon=weaponLabel(a,group,status,ctx.guest), hp=ESP.health(a),
+                            meters=meters, alpha=alpha
+                        },width,height)
+                    end
                 end
             end
         end
