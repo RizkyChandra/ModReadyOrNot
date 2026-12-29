@@ -73,7 +73,7 @@ Shortcuts work with the menu closed. If your keyboard lacks a shortcut key, sele
 | F4 | Toggle Rapid Fire |
 | F5 | Toggle ESP for NPCs, allies, health, weapon status, objectives, reports, caches, evidence, and traps within 150 m |
 | F6 | Turn the [aimbot](docs/guide.md#aimbot-and-cover) on at Chest. Each further press moves the aim point on, and the press after Head turns it off. Hold the right mouse button to track a suspect in clear line of sight |
-| F7 | Teleport eligible civilians to you |
+| F7 | Teleport eligible civilians to you, and first of all the civilians cuffed from the start who still need their report, such as hostages |
 | F8 | Teleport uncuffed suspects to you, including downed and dead suspects |
 | F9 | [Order eligible civilians and suspects to surrender](docs/guide.md#mission-controls) and make every uncuffed suspect drop their weapons |
 | F10 | [Cuff every surrendered civilian](docs/guide.md#auto-arrest-and-auto-secure) |
@@ -112,6 +112,7 @@ Close the game first. Keep a backup of any scripts you customized.
 | Insert does nothing | Fully exit and restart the game after updating the scripts. Wait until you can move, then press Insert once. If nothing appears, check the path to `main.lua`, the SoloKit entry in `mods.txt`, and the log below. |
 | F1, F2, F4, F7 to F11 or Ctrl+F2 reports "Only the host can use this action", or a row shows HOST ONLY | These controls affect the mission or the local officer in singleplayer or on the co-op host. Guests cannot activate them. |
 | Ctrl+F1 or Ctrl+F2 runs the plain F1 or F2 action instead | Hold **Ctrl** until the frame after the press. Solo Kit reads **Ctrl** when it handles the key, a frame later. |
+| The game closes the moment your officer is hit while No Flash / Toxic / Hurt FX is on | Fixed after v1.5.0: the option switched off an injury layer that the game looks up on every hit without a check. Update the scripts. Until then, keep Scroll Lock off. |
 | An auto command cuffs or secures nothing, or the game closes after one | Open `ue4ss/Mods/SoloKit/auto.log`. Its last line names the game function that ran last, and the `[SoloKit] Auto` lines in the log below show the counts. |
 | The guest menu stays closed at the station | Check the message in the upper left or the latest `[SoloKit] Insert` line in the log. If you still see **Friends Only unconfirmed**, the game is running older scripts. Update the guest's PC and restart the game. |
 | No HP strip or menu | Look in `ReadyOrNot/Binaries/Win64/ue4ss/UE4SS.log` for `[SoloKit] Co-op guest session ready`. Hosts should see `Public host session ready` or `Private host session ready`. Solo players should see `Singleplayer session ready`. |

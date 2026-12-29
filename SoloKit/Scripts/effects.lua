@@ -177,6 +177,15 @@ end
 -- Entries in the player's post-processing list, each with the game's own call
 -- to stop it while it is already running. No Flash / Toxic / Hurt FX suppresses all of them.
 local suppressed={{"Flashbang","StopFlashbangEffect"},{"ToxicGas","StopToxicGasEffect"},{"Injury","StopInjuryEffects"}}
+-- On every hit the game looks this injury layer up by name and indexes the list
+-- with the result unchecked. A disabled layer gives -1 and closes the game, so
+-- the layer stays enabled and its group is stopped again instead, each frame
+-- the game has started it. The game only stops an enabled group.
+local injury="Injury"
+local kept="Hit_RadialBlur"
+
+-- A game function is a UFunction object here, a plain function in the tests.
+local function callable(f) return type(f)=="function" or valid(f) end
 
 local function effectEntry(pp,name)
     local effects=pp.PostProcessEffects
@@ -206,26 +215,43 @@ local function restoreFlash(self)
     end
 end
 
+-- Stop again the groups that kept a layer, once the game has started them.
+local function stopAgain(saved)
+    local pp=saved.pp
+    if not valid(pp) then return end
+    for _,entry in ipairs(saved) do
+        if entry.kept then
+            local effect=effectEntry(pp,entry.name)
+            local stop=pp[entry.stop]
+            if effect and effect.bStarted and callable(stop) then stop(pp) end
+        end
+    end
+end
+
 local function updateFlash(self,pp)
-    if self.visual then
-        if same(self.visual.pp,pp) then return end
+    local saved=self.visual
+    if saved then
+        if same(saved.pp,pp) then return stopAgain(saved) end
         restoreFlash(self)
     end
     if not valid(pp) then return end
-    local saved={pp=pp}
+    saved={pp=pp}
     for _,pair in ipairs(suppressed) do
         local effect=effectEntry(pp,pair[1])
         if effect then
-            local entry={name=pair[1],enabled=effect.bEnabled,layers={}}
+            local entry={name=pair[1],enabled=effect.bEnabled,layers={},stop=pair[2],kept=pair[1]==injury}
             saved[#saved+1]=entry
             local stop=pp[pair[2]]
-            if effect.bStarted and type(stop)=="function" then stop(pp) end
-            effect.bEnabled=false
+            if effect.bStarted and callable(stop) then stop(pp) end
+            if not entry.kept then effect.bEnabled=false end
             local layers=effect.PostProcesses
             for i=1,#layers do
                 local layer=layers[i]
-                entry.layers[layer.EffectName:ToString()]=layer.bEnabled
-                layer.bEnabled=false
+                local name=layer.EffectName:ToString()
+                if name~=kept then
+                    entry.layers[name]=layer.bEnabled
+                    layer.bEnabled=false
+                end
             end
         end
     end

@@ -19,8 +19,10 @@ end
 local function entry(name,enabled)
     return {EffectName={ToString=function() return name end},bEnabled=enabled}
 end
--- The component lists its effects by name. F3 suppresses flashbang, toxic gas
--- and injury; other entries such as CS gas stay as the game set them.
+-- The component lists its effects by name. No Flash / Toxic / Hurt FX suppresses
+-- flashbang, toxic gas and injury; other entries such as CS gas stay as the game
+-- set them. The injury group keeps Hit_RadialBlur, the layer the game looks up
+-- unchecked on every hit, and its stop call clears the started flag as in the game.
 local function post()
     local radio,flash=entry("Radio Flash",true),entry("Flashbang",true)
     flash.PostProcesses={entry("Flash",true),entry("Burn",false)}
@@ -29,11 +31,11 @@ local function post()
     toxic.bStarted=true
     toxic.PostProcesses={entry("Toxic",true)}
     local injury=entry("Injury",true)
-    injury.PostProcesses={entry("Blur",true),entry("Vignette",false)}
+    injury.PostProcesses={entry("Hit_RadialBlur",true),entry("Vignette",false),entry("RedFlash",true)}
     local pp=object({PostProcessEffects={radio,flash,injury,gas,toxic},stops=0})
     function pp:StopFlashbangEffect() self.stops=self.stops+1 flash.bStarted=false end
     function pp:StopToxicGasEffect() self.stops=self.stops+1 toxic.bStarted=false end
-    function pp:StopInjuryEffects() self.stops=self.stops+1 end
+    function pp:StopInjuryEffects() self.stops=self.stops+1 injury.bStarted=false end
     return pp,radio,flash,toxic,injury,gas
 end
 local pp,radio,flash,toxic,injury,gas=post()
@@ -59,9 +61,31 @@ toggle(3)
 toggle(4)
 for i=1,144 do effects:step(player) end
 assert(pp.stops==2 and not flash.bStarted and not flash.bEnabled)
-assert(not toxic.bStarted and not toxic.bEnabled and not injury.bEnabled)
-assert(not injury.PostProcesses[1].bEnabled and gas.bEnabled)
+assert(not toxic.bStarted and not toxic.bEnabled and injury.bEnabled)
+-- The game must still find Hit_RadialBlur; only the other injury layers go off.
+assert(injury.PostProcesses[1].bEnabled and not injury.PostProcesses[2].bEnabled)
+assert(not injury.PostProcesses[3].bEnabled and gas.bEnabled)
 assert(radio.bEnabled and not flash.PostProcesses[1].bEnabled)
+-- A hit starts the kept layer anyway: stop the group the same frame, then leave it.
+injury.bStarted=true
+effects:step(player)
+assert(pp.stops==3 and not injury.bStarted and injury.PostProcesses[1].bEnabled)
+effects:step(player)
+assert(pp.stops==3)
+-- In the game the stop call is a UFunction object, not a Lua function.
+local calls=0
+local ufunction=setmetatable({IsValid=function() return true end},{__call=function(_,self) calls=calls+1 injury.bStarted=false end})
+pp.StopInjuryEffects=ufunction
+injury.bStarted=true
+effects:step(player)
+assert(calls==1 and not injury.bStarted)
+pp.StopInjuryEffects=nil
+injury.bStarted=true
+effects:step(player)
+assert(calls==1 and injury.bStarted and pp.stops==3)
+pp.StopInjuryEffects=function(self) self.stops=self.stops+1 injury.bStarted=false end
+effects:step(player)
+assert(pp.stops==4 and not injury.bStarted)
 assert(rifle.FireRate==.0375 and rifle.RefireDelay==.01)
 player.active=pistol
 effects:step(player)
@@ -79,7 +103,8 @@ player.active.tool=true
 effects:step(player)
 assert(flash.bEnabled and flash.PostProcesses[1].bEnabled and not flash.PostProcesses[2].bEnabled)
 assert(toxic.bEnabled and injury.bEnabled and injury.PostProcesses[1].bEnabled)
-assert(not toxic2.bEnabled and not injury2.bEnabled and not injury2.PostProcesses[1].bEnabled and gas2.bEnabled)
+assert(not toxic2.bEnabled and injury2.bEnabled and injury2.PostProcesses[1].bEnabled and gas2.bEnabled)
+assert(not injury2.PostProcesses[3].bEnabled)
 assert(not flash2.bEnabled and player.active.FireRate==.15)
 player.active=rifle
 effects:step(player)
@@ -91,7 +116,7 @@ assert(rifle.RecoilFireStrengthFirst==9 and rifle.RecoilFireStrength==6)
 assert(rifle.FireRate==.075 and flash2.bEnabled and not flash2.PostProcesses[2].bEnabled)
 -- A layer the game had already disabled stays disabled after the toggle.
 assert(toxic2.bEnabled and injury2.bEnabled and injury2.PostProcesses[1].bEnabled)
-assert(not injury2.PostProcesses[2].bEnabled and gas2.bEnabled and pp2.stops==2)
+assert(not injury2.PostProcesses[2].bEnabled and injury2.PostProcesses[3].bEnabled and gas2.bEnabled and pp2.stops==2)
 for _,opt in ipairs(effects.options) do assert(not effects[opt.id]) end
 toggle(2)
 rifle.destroyed=true

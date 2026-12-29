@@ -31,7 +31,7 @@ To deal with hidden weapons, press **F9**, wait for the surrender animation, the
 
 **F8** includes active and surrendered suspects as well as bodies that still need cuffs. It preserves their current condition and leaves anyone already cuffed or being restrained in place. Move close to a body and hold **F** when the restraint prompt appears. Bodies need extra room, so try an open area if the teleport count is low.
 
-**F7** and the surrender half of **F9** still apply only to conscious, unrestrained NPCs. The disarm half also covers downed and dead suspects who are not cuffed. Try Quick Play before using commands in Commander mode because they affect the mission.
+**F7** brings over the conscious civilians who can still stand, and first of all the civilians who are cuffed from the start of the mission and still need their report, such as hostages. They get the places in front of you. A hostage whose report the game has recorded stays where it is, and so does a body. The surrender half of **F9** still applies only to conscious, unrestrained NPCs. The disarm half also covers downed and dead suspects who are not cuffed. Try Quick Play before using commands in Commander mode because they affect the mission.
 
 **F11** and **F10** cuff everyone who has surrendered at once, and **Ctrl+F2** secures every loose evidence item. See [Auto arrest and auto secure](#auto-arrest-and-auto-secure).
 
@@ -150,7 +150,7 @@ All toggles start off and reset on death, character replacement, map changes or 
 
 - **F3 · Remove Recoil / Knockback / Sway** switches three options together. *Remove Recoil* stops the firing pattern from pulling your aim upward or sideways; the weapon's spread and the game's other camera effects still apply. *Remove Knockback* stops the first-person gun model from kicking backward as you fire; incoming hits still affect your character. *No Sway* steadies the weapon at rest by disabling the first-person idle and hand-shake animations; movement, aiming input, spread, recoil and weapon kick keep their own settings.
 - **F4 · Rapid Fire** halves the firing interval and refire delay. Actual cadence depends on frame timing and weapon mechanics. Semi-automatic weapons still need a trigger press for each shot. Rapid Fire writes to the weapon of the host's officer, so guests see **HOST ONLY**.
-- **Scroll Lock · No Flash / Toxic / Hurt FX** suppresses the local flashbang, toxic gas and injury screen effects, including an effect that is already running when you turn it on. Stun timers, sound, damage and effects on other characters still apply. CS gas, Taser, pepper spray and stinger effects keep their own settings. On keyboards without Scroll Lock, press **Insert**, select the option and press **Enter**.
+- **Scroll Lock · No Flash / Toxic / Hurt FX** suppresses the local flashbang, toxic gas and injury screen effects, including an effect that is already running when you turn it on. Stun timers, sound, damage and effects on other characters still apply. CS gas, Taser, pepper spray and stinger effects keep their own settings. The hit blur is switched off by stopping it again in the same frame, so it may show for a single frame when you are hit. On keyboards without Scroll Lock, press **Insert**, select the option and press **Enter**.
 
 ## Aimbot and cover
 

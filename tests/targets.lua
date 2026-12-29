@@ -190,3 +190,31 @@ local reachable=suspect({})
 moved,eligible=T.gather(ctx,1)
 assert(moved==1 and eligible==2 and reachable.dest)
 print("OK - F9 includes live, surrendered, downed and dead suspects and skips cuffed bodies")
+-- F7 brings over the conscious civilians, and first of all the ones who are
+-- cuffed already and still wait for their report, such as hostages. A
+-- reported hostage, a dead one and a hidden one stay where they are.
+local function civilian(id,flags)
+    local a=pawn(id,0,0,true)
+    for k,v in pairs(flags or {}) do a[k]=v end
+    a.CapsuleComponent=capsule
+    function a:K2_TeleportTo(pos,angle) self.dest,self.angle=pos,angle return true end
+    return a
+end
+local walking=civilian(30)
+local hostage=civilian(31,{cuffed=true})
+local hostage2=civilian(32,{bArrestComplete=true})
+local reported=civilian(33,{cuffed=true,bHasBeenReported=true})
+local body=civilian(34,{cuffed=true,dead=true})
+local hidden=civilian(35,{cuffed=true,bHidden=true})
+suspects={walking,hostage,hostage2,reported,body,hidden}
+local moved,eligible=T.gather(ctx,2)
+assert(moved==3 and eligible==3,"Cuffed civilians still waiting for their report come along")
+assert(hostage.dest and hostage2.dest and walking.dest and not reported.dest and not body.dest and not hidden.dest)
+-- The hostages are placed first, so the first one gets the slot in front
+-- of the officer, and all of them share the nearest ring.
+local function range(a) return math.sqrt(a.dest.X^2+a.dest.Y^2) end
+assert(hostage.dest.Y==0 and hostage.dest.X>0 and math.abs(range(hostage)-range(walking))<.001)
+hostage.bHasBeenReported=true
+moved,eligible=T.gather(ctx,2)
+assert(moved==2 and eligible==2,"A reported hostage stays where it is")
+print("OK - F7 brings over civilians cuffed from the start who still need their report")

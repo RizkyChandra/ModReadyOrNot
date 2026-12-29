@@ -102,7 +102,7 @@ function M.aim(ctx, suspects, zone, lock, degrees, surrendered)
     return nil,nearest
 end
 
--- F9 and the disarm half of F10 include unconscious, incapacitated and dead suspects.
+-- F8 and the disarm half of F9 include unconscious, incapacitated and dead suspects.
 -- IsArrested() can be false for an already cuffed body.
 local function uncuffedSuspects(ctx)
     local list = {}
@@ -117,6 +117,31 @@ local function uncuffedSuspects(ctx)
     return list
 end
 M.uncuffed = uncuffedSuspects
+
+-- Civilians who are cuffed already, such as hostages, wait for their report.
+-- F7 brings them over until the game records it, nearest of all.
+local function waitingCivilians(ctx)
+    local list = {}
+    for _,a in ipairs(FindAllOf(groups[2]) or {}) do
+        if valid(a) and a:GetWorld():GetAddress() == ctx.world:GetAddress()
+            and not a:IsPlayerControlled() and not a.bHidden and not a:IsDeadOrUnconscious()
+            and a:IsCivilian() and (a:IsArrested()==true or a.bArrestComplete==true)
+            and not a.bHasBeenReported then
+            list[#list+1] = a
+        end
+    end
+    return list
+end
+
+-- IsArrested() can lag behind bArrestComplete, so go by address.
+local function civilians(ctx)
+    local list,seen = waitingCivilians(ctx),{}
+    for _,a in ipairs(list) do seen[a:GetAddress()]=true end
+    for _,a in ipairs(M.list(ctx,2)) do
+        if not seen[a:GetAddress()] then list[#list+1]=a end
+    end
+    return list
+end
 
 function M.disarm(ctx)
     local dropped,armed,unknown = 0,0,0
@@ -178,7 +203,7 @@ end
 
 -- Try separate places on the ground, starting in front of the player.
 function M.gather(ctx, group)
-    local list = group==1 and uncuffedSuspects(ctx) or M.list(ctx,group)
+    local list = group==1 and uncuffedSuspects(ctx) or group==2 and civilians(ctx) or M.list(ctx,group)
     local base = ctx.player:K2_GetActorLocation()
     local yaw = math.rad(ctx.pc:GetControlRotation().Yaw)
     local floor = base.Z - ctx.player.CapsuleComponent:GetScaledCapsuleHalfHeight()
