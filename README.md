@@ -2,17 +2,17 @@
 
 Solo Kit adds an in-game menu for finding objectives, recovering evidence, managing suspects, and adjusting movement and weapon handling. This build supports **singleplayer**, **Friends Only co-op**, and **public co-op**. [Guests](#join-a-co-op-game) have access to local controls. PvP, dedicated servers, and replays are excluded.
 
-[Download v1.5.0](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.5.0/SoloKit-v1.5.0.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
+[Download v1.5.1](https://github.com/RizkyChandra/ModReadyOrNot/releases/download/v1.5.1/SoloKit-v1.5.1.zip) · [Installation](#installation) · [Join a co-op game](#join-a-co-op-game) · [Controls](#controls) · [Player guide](docs/guide.md) · [Troubleshooting](#troubleshooting)
 
-**New in v1.5.0** — Every control has a new key. **F1** steps through Infinite Health, God Mode and off. **F2** switches Infinite Ammo and Utilities together, and **F3** removes recoil, knockback and sway. **F6** turns the aimbot on and walks through its aim points. **F11** and **F10** cuff every surrendered suspect or civilian at once, and **Ctrl+F2** secures all evidence. The minimap is gone. See the [controls](#controls).
+**New in v1.5.1** — The game no longer closes when your officer is hit with **No Flash / Toxic / Hurt FX** on. **F7** now brings over the civilians cuffed from the start of the mission who still need their report, such as hostages. See the [controls](#controls).
 
 ![Solo Kit menu in Quick Play](docs/images/weapon-effects.png)
 
 ## Installation
 
-**Upgrading from v1.4.0 or earlier?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder. Every key has changed, `interactions.lua` is required, and `minimap.lua` is no longer used. Keep your existing UE4SS installation.
+**Upgrading from v1.5.0?** Follow the [update steps](#update-disable-or-remove) to replace the entire Scripts folder; only `effects.lua` and `targets.lua` changed. From v1.4.0 or earlier, every key has changed as well, `interactions.lua` is required, and `minimap.lua` is no longer used. Keep your existing UE4SS installation.
 
-1. Download **SoloKit-v1.5.0.zip** from the [v1.5.0 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.5.0) and extract it outside the game folder.
+1. Download **SoloKit-v1.5.1.zip** from the [v1.5.1 release](https://github.com/RizkyChandra/ModReadyOrNot/releases/tag/v1.5.1) and extract it outside the game folder.
 2. Open the directory containing `README.md`, `manage.py`, and `SoloKit`.
 3. Close the game. Choose **one** installation method below.
 
@@ -112,7 +112,7 @@ Close the game first. Keep a backup of any scripts you customized.
 | Insert does nothing | Fully exit and restart the game after updating the scripts. Wait until you can move, then press Insert once. If nothing appears, check the path to `main.lua`, the SoloKit entry in `mods.txt`, and the log below. |
 | F1, F2, F4, F7 to F11 or Ctrl+F2 reports "Only the host can use this action", or a row shows HOST ONLY | These controls affect the mission or the local officer in singleplayer or on the co-op host. Guests cannot activate them. |
 | Ctrl+F1 or Ctrl+F2 runs the plain F1 or F2 action instead | Hold **Ctrl** until the frame after the press. Solo Kit reads **Ctrl** when it handles the key, a frame later. |
-| The game closes the moment your officer is hit while No Flash / Toxic / Hurt FX is on | Fixed after v1.5.0: the option switched off an injury layer that the game looks up on every hit without a check. Update the scripts. Until then, keep Scroll Lock off. |
+| The game closes the moment your officer is hit while No Flash / Toxic / Hurt FX is on | Fixed in v1.5.1: the option switched off an injury layer that the game looks up on every hit without a check. Update to v1.5.1 or later; on v1.5.0, keep Scroll Lock off. |
 | An auto command cuffs or secures nothing, or the game closes after one | Open `ue4ss/Mods/SoloKit/auto.log`. Its last line names the game function that ran last, and the `[SoloKit] Auto` lines in the log below show the counts. |
 | The guest menu stays closed at the station | Check the message in the upper left or the latest `[SoloKit] Insert` line in the log. If you still see **Friends Only unconfirmed**, the game is running older scripts. Update the guest's PC and restart the game. |
 | No HP strip or menu | Look in `ReadyOrNot/Binaries/Win64/ue4ss/UE4SS.log` for `[SoloKit] Co-op guest session ready`. Hosts should see `Public host session ready` or `Private host session ready`. Solo players should see `Singleplayer session ready`. |
@@ -120,4 +120,4 @@ Close the game first. Keep a backup of any scripts you customized.
 | The installer cannot find the game | Check the default library path, install Proton Experimental, then launch the game once with it and exit. |
 | The game fails to launch | Close it and disable the mod using the method above. For a fresh manual loader installation, restore your previous Win64 files from backup if needed. |
 
-**Compatibility** was checked in Quick Play on Steam build `27084019` using Proton Experimental and UE4SS 4.0.0. The guest menu also opened in a live co-op session. Automated tests cover the overlay, the menu and simulated public and private lobbies. Auto arrest and auto secure were confirmed in Quick Play. Instant Interactions was tried for manual arrests only, and the new keys of v1.5.0 still need a live check. Game updates can affect compatibility.
+**Compatibility** was checked in Quick Play on Steam build `27084019` using Proton Experimental and UE4SS 4.0.0. The guest menu also opened in a live co-op session. Automated tests cover the overlay, the menu and simulated public and private lobbies. Auto arrest and auto secure were confirmed in Quick Play. Instant Interactions was tried for manual arrests only, the new keys of v1.5.0 still need a live check, and so does the No Flash / Toxic / Hurt FX fix against a live hit. Game updates can affect compatibility.

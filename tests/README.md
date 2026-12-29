@@ -27,7 +27,7 @@ For **F11**, **F10** and **Ctrl+F2**, start a solo mission with handcuffs and so
 From a tagged checkout, run the following commands in the repository root. Set `tag` to the release you want to package.
 
 ```sh
-tag=v1.5.0
+tag=v1.5.1
 base="SoloKit-$tag"
 mkdir -p dist
 git archive --format=zip --prefix="$base/" -o "dist/$base.zip" "$tag" README.md manage.py SoloKit docs
